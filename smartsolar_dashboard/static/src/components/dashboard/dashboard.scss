@@ -115,10 +115,12 @@
     .ss_energy_finance .ss_energy_caption { margin-top: 0; }
     .ss_energy_note { font-size: 12px; line-height: 1.6; color: var(--ss-text-muted); margin-top: 10px; }
     .ss_energy_data_note { display: flex; align-items: baseline; gap: 7px; font-size: 12px; line-height: 1.6; color: var(--ss-text-muted); margin-top: 12px; }
-    .ss_energy_details { margin-top: 12px; border-top: 1px solid var(--ss-border); padding-top: 10px; }
-    .ss_energy_details summary { width: fit-content; max-width: 100%; cursor: pointer; color: var(--ss-text-muted); font-size: 12px; line-height: 1.6; }
-    .ss_energy_details summary:hover { color: var(--ss-text); }
-    .ss_energy_details summary:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 4px; border-radius: 2px; }
+    .ss_energy_costs, .ss_energy_details { margin-top: 12px; border-top: 1px solid var(--ss-border); padding-top: 10px; }
+    :is(.ss_energy_costs, .ss_energy_details) > summary { width: fit-content; max-width: 100%; cursor: pointer; color: var(--ss-text-muted); font-size: 12px; line-height: 1.6; }
+    :is(.ss_energy_costs, .ss_energy_details) > summary:hover { color: var(--ss-text); }
+    :is(.ss_energy_costs, .ss_energy_details) > summary:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 4px; border-radius: 2px; }
+    .ss_energy_costs[open] .ss_energy_expand,
+    .ss_energy_costs:not([open]) .ss_energy_collapse { display: none; }
     @media (max-width: 1000px) {
         .ss_energy_grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
