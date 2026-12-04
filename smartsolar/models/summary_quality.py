@@ -5,6 +5,7 @@ from datetime import timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from odoo import api, fields, models
+from .telemetry_access import execute_telemetry_read
 from .summary_math import calculate, counter_is_valid, COUNTERS, VERSION
 
 
@@ -26,14 +27,14 @@ class SolarSummaryQuality(models.AbstractModel):
             if value:
                 scope += ' AND ' + field + ' = %s'
                 params.append(value)
-        self.env.cr.execute('SELECT * FROM ' + table +
+        execute_telemetry_read(self.env, 'SELECT * FROM ' + table +
                             ' WHERE record_date >= %s AND record_date <= %s '
                             'AND device_id IS NOT NULL ' + scope + ' ORDER BY device_id, record_date, id', params)
         rows = self.env.cr.dictfetchall()
         devices = sorted({row['device_id'] for row in rows})
         # Seed each counter with its last valid reading, even across long outages.
         for field in COUNTERS[table]:
-            self.env.cr.execute("""
+            execute_telemetry_read(self.env, """
                 SELECT DISTINCT ON (device_id) * FROM {table}
                  WHERE device_id = ANY(%s) AND record_date < %s
                    AND {field} >= 0

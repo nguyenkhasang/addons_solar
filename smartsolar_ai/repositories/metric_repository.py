@@ -19,6 +19,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from odoo import fields
+from odoo.addons.smartsolar.models.telemetry_access import execute_telemetry_read
 
 from .base_repository import BaseRepository
 from ..domain.enums import AggregationType, Granularity, MetricKind
@@ -165,7 +166,7 @@ class MetricRepository(BaseRepository):
             SELECT bucket, {merged} FROM merged GROUP BY bucket ORDER BY bucket
         """.format(col=col, summary=summary_table, scope=scope, raw=raw_table,
                    raw_expr=raw_expr, merged=merged)
-        self.env.cr.execute(sql, [full_start, full_end] + extra + [start, end] + extra)
+        execute_telemetry_read(self.env, sql, [full_start, full_end] + extra + [start, end] + extra)
         return [DataPoint(row[0], float(row[1])) for row in self.env.cr.fetchall() if row[1] is not None]
 
     def _bucket_expr(self, gran: Granularity, date_col: str) -> str:
@@ -214,7 +215,7 @@ class MetricRepository(BaseRepository):
               ORDER BY bucket
             """.format(bucket_expr=bucket_expr, agg_expr=agg_expr, table=table,
                        where=' AND '.join(where))
-            self.env.cr.execute(sql, params)
+            execute_telemetry_read(self.env, sql, params)
             return [DataPoint(row[0], float(row[1] or 0.0))
                     for row in self.env.cr.fetchall()]
 
@@ -227,7 +228,7 @@ class MetricRepository(BaseRepository):
           ORDER BY bucket
         """.format(bucket_expr=bucket_expr, agg_expr=agg_expr, table=table,
                    where=' AND '.join(where))
-        self.env.cr.execute(sql, params)
+        execute_telemetry_read(self.env, sql, params)
         return [DataPoint(row[0], float(row[1] or 0.0)) for row in self.env.cr.fetchall()]
 
     def _fetch_series_summary(self, spec, time_range, aggregation, gran,
@@ -283,7 +284,7 @@ class MetricRepository(BaseRepository):
               ORDER BY bucket
             """.format(bucket=bucket_expr, agg_expr=agg_expr, table=table,
                        where=' AND '.join(where))
-            self.env.cr.execute(sql, params)
+            execute_telemetry_read(self.env, sql, params)
             return [DataPoint(row[0], float(row[1] or 0.0))
                     for row in self.env.cr.fetchall()]
 
@@ -295,7 +296,7 @@ class MetricRepository(BaseRepository):
           ORDER BY bucket
         """.format(bucket=bucket_expr, agg_expr=agg_expr, table=table,
                    where=' AND '.join(where))
-        self.env.cr.execute(sql, params)
+        execute_telemetry_read(self.env, sql, params)
         return [DataPoint(row[0], float(row[1] or 0.0)) for row in self.env.cr.fetchall()]
 
     # ---- Thống kê vô hướng -------------------------------------------------
@@ -318,7 +319,8 @@ class MetricRepository(BaseRepository):
             if system_id:
                 where.append('system_id = %s')
                 params.append(system_id)
-            self.env.cr.execute(
+            execute_telemetry_read(
+                self.env,
                 'SELECT MIN({date}), MAX({date}), {devices} FROM {table} WHERE {where}'.format(
                     date=date_field, devices='COUNT(DISTINCT device_id)' if spec.has_device else '0',
                     table=self.env[model]._table, where=' AND '.join(where)),
@@ -411,7 +413,7 @@ class MetricRepository(BaseRepository):
                       GROUP BY device_id
                        ) per_device
             """.format(f=f, table=table, whr=whr)
-            self.env.cr.execute(sql, params)
+            execute_telemetry_read(self.env, sql, params)
             row = self.env.cr.fetchone()
             if not row or not row[6]:
                 return {'avg': 0.0, 'min': 0.0, 'max': 0.0, 'sum': 0.0,
@@ -433,7 +435,7 @@ class MetricRepository(BaseRepository):
                    COUNT(*) AS n
               FROM {table} WHERE {whr}
         """.format(f=f, table=table, whr=whr)
-        self.env.cr.execute(sql, params * 3)
+        execute_telemetry_read(self.env, sql, params * 3)
         row = self.env.cr.fetchone()
         if not row or row[6] == 0:
             return {'avg': 0.0, 'min': 0.0, 'max': 0.0, 'sum': 0.0,
@@ -482,7 +484,7 @@ class MetricRepository(BaseRepository):
                    COUNT(*) AS n
               FROM {table} WHERE {whr}
         """.format(col=col, max_col=max_col, table=table, whr=whr)
-        self.env.cr.execute(sql, params * 3)
+        execute_telemetry_read(self.env, sql, params * 3)
         row = self.env.cr.fetchone()
         if not row or row[6] == 0:
             return fallback
@@ -702,7 +704,7 @@ class MetricRepository(BaseRepository):
             + [start_utc, end_utc] + extra
             + [start_utc, start_utc, end_utc]
         )
-        self.env.cr.execute(sql, params)
+        execute_telemetry_read(self.env, sql, params)
         row = self.env.cr.fetchone() or (0.0, 0)
         return float(row[0] or 0.0), int(row[1] or 0)
 
@@ -791,7 +793,7 @@ class MetricRepository(BaseRepository):
                     ) low)
         """.format(device=device_column, field=spec.raw_field, extra=extra,
                    table=table, where=' AND '.join(where), observations=observations)
-        self.env.cr.execute(sql, params)
+        execute_telemetry_read(self.env, sql, params)
         count, observations_count, devices, peak, low = self.env.cr.fetchone()
         def observation(row):
             if not row:

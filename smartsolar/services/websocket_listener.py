@@ -62,6 +62,8 @@ def listen(system_id, stop, load_config, publish, *, connect=None,
             ws.settimeout(5)
             _logger.info('MQSolar listener system=%s connected devices=%s', system_id, len(config['devices']))
             last_data = last_ping = last_config = clock()
+            last_by_device = dict.fromkeys(config['devices'], last_data)
+            missing_devices = set()
             while not stop.is_set():
                 now = clock()
                 if now - last_config >= 30:
@@ -74,6 +76,11 @@ def listen(system_id, stop, load_config, publish, *, connect=None,
                     last_ping = now
                 if now - last_data >= 60:
                     raise TimeoutError('No device data within receive deadline')
+                for device, last_seen in last_by_device.items():
+                    if device not in missing_devices and now - last_seen > 10:
+                        missing_devices.add(device)
+                        _logger.warning('MQSolar system=%s device=%s missing frames for %.1fs',
+                                        system_id, device, now - last_seen)
                 try:
                     read_started = clock()
                     raw = ws.recv()
@@ -85,7 +92,8 @@ def listen(system_id, stop, load_config, publish, *, connect=None,
                     data = json.loads(raw)
                 except (ValueError, TypeError):
                     continue
-                if not isinstance(data, dict) or str(data.get('deviceId') or '') not in config['devices']:
+                device = str(data.get('deviceId') or '') if isinstance(data, dict) else ''
+                if device not in last_by_device:
                     continue
                 received = clock()
                 if received - last_data >= 3:
@@ -98,7 +106,10 @@ def listen(system_id, stop, load_config, publish, *, connect=None,
                     _logger.warning('MQSolar listener system=%s publish_duration=%.3fs',
                                     system_id, finished - received)
                 if published:
-                    last_data = clock()
+                    last_by_device[device] = last_data = finished
+                    if device in missing_devices:
+                        missing_devices.remove(device)
+                        _logger.info('MQSolar system=%s device=%s receiving frames again', system_id, device)
                     retry = 1
         except ListenerLockLost:
             raise

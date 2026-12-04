@@ -35,3 +35,6 @@ desktop.ini
 
 # Logs
 *.log
+
+# JavaScript test dependencies
+node_modules/

@@ -13,6 +13,7 @@ class SmartSolarController(http.Controller):
         device = request.env['smartsolar.device'].browse(device_id)
         if not device.exists():
             return {'success': False, 'error': 'Device not found'}
+        device.check_access('write')
         try:
             result = device._sync_data_from_api()
             return {'success': bool(result)}

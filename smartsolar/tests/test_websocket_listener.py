@@ -73,6 +73,17 @@ class TestWebsocketListener(TestCase):
         self.run_loop(stop, clock, connect, publish)
         self.assertEqual(len(connections), 1)
         self.assertEqual(published, [(i, 123) for i in range(1, 81)])
+
+    def test_one_silent_device_is_reported_while_other_device_stays_live(self):
+        clock, stop = Clock(), Stop(1)
+        sock = Socket(clock, [frame('a')] * 13 + [frame('b')])
+        with self.assertLogs('odoo.addons.smartsolar.services.websocket_listener', level='INFO') as logs:
+            self.run_loop(stop, clock, lambda *a, **kw: sock, lambda data: True,
+                          lambda: {'url': 'wss://test', 'devices': ['a', 'b']})
+        messages = '\n'.join(logs.output)
+        self.assertEqual(messages.count('device=b missing frames'), 1)
+        self.assertNotIn('device=a missing frames', messages)
+        self.assertIn('device=b receiving frames again', messages)
         self.assertGreater(sock.pings, 0)
         self.assertTrue(sock.closed)
         self.assertEqual(sock.sent[0]['payload']['devices'], ['a'])
@@ -153,7 +164,7 @@ class TestWebsocketListener(TestCase):
         self.assertTrue(sock.closed)
         self.assertEqual(stop.waits, [])
 
-    def test_realtime_message_uses_both_channels_and_existing_payload_builder(self):
+    def test_realtime_message_uses_only_its_system_channel(self):
         from ..models.smartsolar_device import SmartSolarDevice
         sent = []
         bus = SimpleNamespace(_sendone=lambda *args: sent.append(args))
@@ -162,10 +173,10 @@ class TestWebsocketListener(TestCase):
                                _build_realtime_payload=lambda data, kind: {'kind': kind})
         raw = {'topic': 'mppt_charger', 'deviceId': 'a', 'payload': {'pv_voltage': 100}}
         self.assertTrue(SmartSolarDevice._send_mqsolar_realtime(fake, raw))
-        self.assertEqual([entry[0] for entry in sent], ['smartsolar.realtime.7', 'smartsolar.realtime.all'])
+        self.assertEqual([entry[0] for entry in sent], ['smartsolar.realtime.7'])
         self.assertTrue(all(entry[1] == 'smartsolar_data' for entry in sent))
         self.assertFalse(SmartSolarDevice._send_mqsolar_realtime(fake, {}))
-        self.assertEqual(len(sent), 2)
+        self.assertEqual(len(sent), 1)
 
     def test_raw_schedule_throttles_per_device_but_does_not_drop_live_frames(self):
         from ..services.websocket_listener import RawSampleSchedule

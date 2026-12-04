@@ -381,6 +381,9 @@ class TestAgentReliability(TransactionCase):
 
     def test_compact_catalog_retains_all_metric_keys_and_availability_flags(self):
         from odoo.addons.smartsolar_ai.domain.metric_registry import MetricRegistry
+        self.env['smartsolar.system'].create({
+            'name': 'AI catalog test', 'code': 'AI-CATALOG-TEST', 'user_id': self.env.uid,
+        })
         context = self.env['smartsolar.ai.agent']._runtime_context()
         for metric in MetricRegistry.describe():
             self.assertIn(metric['key'] + ':', context)

@@ -4,6 +4,7 @@ from bisect import bisect_left
 from datetime import timedelta, timezone
 
 from odoo import api, fields, models
+from odoo.addons.smartsolar.models.telemetry_access import execute_telemetry_read
 from .smartsolar_dashboard import _to_local
 
 
@@ -68,7 +69,7 @@ class DashboardReaders(models.AbstractModel):
                 where += ' AND system_id=%s'
                 params.append(int(system_id))
             metrics = ', '.join(f'{expr} AS {name}' for name, expr in zip(names, expressions))
-            self.env.cr.execute(f'''
+            execute_telemetry_read(self.env, f'''
                 SELECT a.*, d.name AS device_name, d.device_guid, d.id AS existing_device
                   FROM (
                     SELECT {cfg['truncate_expr']} AS bucket, device_id,
@@ -144,7 +145,8 @@ class DashboardReaders(models.AbstractModel):
             [('id', '=', int(system_id))] if system_id else [])
         if devices is None:
             devices = self._dashboard_devices(system_id)
-        online = len(devices.filtered('is_online'))
+        now = fields.Datetime.now()
+        online = sum(device._telemetry_is_online(now) for device in devices)
         power = self._get_current_total_power(system_id)
         capacity = sum(systems.mapped('capacity'))
         totals = self.env['smartsolar.lifetime'].get_totals(system_id)
@@ -244,43 +246,40 @@ class DashboardReaders(models.AbstractModel):
         if _to_local(end, tz).utcoffset().total_seconds() % 3600:
             return super().get_heatmap_data(system_id)
         start = end-timedelta(days=30)
+        window, dirty, ranges = self._heatmap_window(start, end)
         hours = defaultdict(lambda: defaultdict(lambda: defaultdict(lambda: [0.0, 0])))
-        for table, model, definitions in (
-            ('grid_tie_inverter', 'grid.tie.inverter.summary', (
-                ('grid_out', 'output_power', 'output_power'),
-                ('total_load', 'total_load_power', 'COALESCE(output_power,0)+COALESCE(limiter_power,0)'))),
-            ('charge_power', 'charge.power.summary', (
-                ('pv_input', 'pv_input', 'pv_voltage*pv_current'),))):
+        for table, definitions in (
+            ('grid_tie_inverter', (('grid_out', 'output_power'), ('total_load', 'total_load_power'))),
+            ('charge_power', (('pv_input', 'pv_input'),)),
+        ):
             scope = ' AND system_id=%s' if system_id else ''
-            values = ', '.join(f'SUM({expr}),COUNT({expr})' for _, _, expr in definitions)
-            self.env.cr.execute(f'''SELECT device_id,date_trunc('hour',record_date),
-                COUNT(*),MAX(write_date),{values} FROM {table}
-                WHERE record_date>=%s AND record_date<%s {scope}
-                GROUP BY device_id,date_trunc('hour',record_date)''',
-                [start, end]+([int(system_id)] if system_id else []))
-            raw = {(row[0], row[1]): row for row in self.env.cr.fetchall()}
+            raw = self._heatmap_raw_rows(table, window, dirty, ranges, system_id)
             retained = {}
             summary_values = ', '.join(
                 f"(metric_statistics->'{field}'->>'sum')::double precision,"
                 f"(metric_statistics->'{field}'->>'count')::integer"
-                for _, field, _ in definitions)
-            self.env.cr.execute(f"""SELECT device_id,bucket_start,sample_count,write_date,
-                {summary_values} FROM {table}_summary WHERE bucket_type='hour'
-                AND quality_version=4 AND bucket_start>=%s AND bucket_start<=%s {scope}""",
-                [start, end-timedelta(hours=1)]+([int(system_id)] if system_id else []))
+                for _, field in definitions)
+            execute_telemetry_read(self.env, f"""SELECT device_id,bucket_start,sample_count,
+                {summary_values} FROM {table}_summary summary WHERE bucket_type='hour'
+                AND quality_version=4 AND bucket_start>=%s AND bucket_start<=%s {scope}
+                AND NOT EXISTS (
+                    SELECT FROM smartsolar_heatmap_removed removed
+                    WHERE removed.source=%s AND removed.device_id=summary.device_id
+                      AND removed.bucket_start=summary.bucket_start
+                )""",
+                [start, end-timedelta(hours=1)]+([int(system_id)] if system_id else [])+[table])
             for row in self.env.cr.fetchall():
-                source = raw.get((row[0], row[1]))
-                if source and (source[2] != row[2] or (source[3] and source[3] > row[3])):
+                if (row[0], row[1]) in raw:
                     continue
-                if table == 'grid_tie_inverter' and row[7] != row[2]:
+                if table == 'grid_tie_inverter' and row[6] != row[2]:
                     continue
-                if all(value is not None for value in row[4:]):
-                    retained[(row[0], row[1])] = row
+                if all(value is not None for value in row[3:]):
+                    retained[(row[0], row[1])] = row[:2] + row[3:]
             for key in raw.keys() | retained.keys():
                 local = _to_local(key[1], tz)
-                for index, (metric, field, _) in enumerate(definitions):
+                for index, (metric, _) in enumerate(definitions):
                     source = retained.get(key, raw.get(key))
-                    total, count = source[4+index*2:6+index*2]
+                    total, count = source[2+index*2:4+index*2]
                     item = hours[local.date().isoformat()][local.hour][metric]
                     item[0] += float(total or 0)
                     item[1] += count or 0
@@ -308,7 +307,7 @@ class DashboardReaders(models.AbstractModel):
             # Flow selects by device; the distribution selects by row system.
             scope = ' AND (system_id = %s OR device_id = ANY(%s))'
             params.extend([scoped_id, device_ids])
-        self.env.cr.execute(f"""
+        execute_telemetry_read(self.env, f"""
             SELECT id, system_id, device_id, record_date, output_power, limiter_power
               FROM grid_tie_inverter
              WHERE record_date >= %s AND record_date <= %s AND device_id IS NOT NULL {scope}
@@ -357,7 +356,7 @@ class DashboardReaders(models.AbstractModel):
                 samples = self._read_shared_inverter_power(start, end, system_id, ids)
             else:
                 metrics = f'{expressions},{bucket}' if kind == 'charge_power' else expressions
-                self.env.cr.execute(f'''SELECT id,system_id,device_id,record_date,
+                execute_telemetry_read(self.env, f'''SELECT id,system_id,device_id,record_date,
                     {metrics} FROM {table}
                     WHERE record_date>=%s AND record_date<=%s AND device_id=ANY(%s)
                     ORDER BY record_date,id''', [start-timedelta(seconds=10), end+timedelta(seconds=10), ids])

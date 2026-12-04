@@ -106,7 +106,7 @@ export class SmartSolarDashboard extends Component {
         this.heatmapMetrics = HEATMAP_METRICS;
         this.charts = {};
         this.refreshTimer = null;
-        this._realtimeChannel = null;
+        this._realtimeChannels = [];
         this._realtimeCallback = null;
         this._deviceRealtime = new Map();
         this._deviceHealthStartedAt = Date.now();
@@ -144,6 +144,7 @@ export class SmartSolarDashboard extends Component {
             this._loadChartLibrary();
             this._startAutoRefresh();
             this._applyTheme();
+            this._realtimeMounted = true;
             this._startRealtime();
             this._deviceHealthTimer = setInterval(() => this._refreshDeviceHealth(), 250);
             this._observeHeatmap();
@@ -219,6 +220,7 @@ export class SmartSolarDashboard extends Component {
             // A raw snapshot can lag bus readings or a message received while
             // this RPC was in flight. Keep those newer device values visible.
             this._restoreDeviceRealtime();
+            if (this._realtimeMounted) this._startRealtime();
             this.state.lastRefresh = new Date();
             this.state.snapshotRefresh = this.state.lastRefresh;
             return true;
@@ -545,20 +547,26 @@ export class SmartSolarDashboard extends Component {
     // Realtime (bus subscription — always active)
     // ------------------------------------------------------------------
     async _startRealtime() {
+        const systems = this.state.systemId ? [{ id: this.state.systemId }] : (this.state.data?.systems || []);
+        const channels = systems.map(system => `smartsolar.realtime.${system.id}`);
+        if (this._disposed || channels.join() === this._realtimeChannels?.join()) return;
+        if (this._realtimeChannels?.length) this._stopRealtime();
+        this._realtimeChannels = channels;
+        if (!channels.length) return;
+        try {
+            await Promise.all(channels.map(channel => this.busService.addChannel(channel)));
+        } catch {
+            if (this._realtimeChannels === channels) this._stopRealtime();
+            return;
+        }
+        if (this._disposed || this._realtimeChannels !== channels) return;
         this.state.realtimeActive = true;
-
-        const channel = this.state.systemId
-            ? `smartsolar.realtime.${this.state.systemId}`
-            : "smartsolar.realtime.all";
-
-        this._realtimeChannel = channel;
         this._realtimeCallback = (payload) => {
             if (this.state.systemId && payload.system_id !== this.state.systemId) return;
             this._appendRealtimePoint(payload);
             if (["charge_power", "grid_tie_inverter"].includes(payload.device_type)) this._queueEnergyWidgets();
             this.state.lastRefresh = new Date();
         };
-        await this.busService.addChannel(channel);
         this.busService.subscribe("smartsolar_data", this._realtimeCallback);
         this._bmsCallback = (payload) => {
             if (!this.state.data || (this.state.systemId && payload.system_id !== this.state.systemId)) return;
@@ -585,10 +593,8 @@ export class SmartSolarDashboard extends Component {
             this.busService.unsubscribe("smartsolar_data", this._realtimeCallback);
             this._realtimeCallback = null;
         }
-        if (this._realtimeChannel) {
-            this.busService.deleteChannel(this._realtimeChannel);
-            this._realtimeChannel = null;
-        }
+        for (const channel of this._realtimeChannels || []) this.busService.deleteChannel(channel);
+        this._realtimeChannels = [];
     }
 
     _queueEnergyWidgets() {
@@ -650,10 +656,13 @@ export class SmartSolarDashboard extends Component {
         if (snapshot && msg.label && dev.last_sync && msg.label <= dev.last_sync) return;
         const power = dev.type === 'charge_power' ? (msg.pv_input_power ?? msg.charge_power) : msg.output_power;
         const valid = value => typeof value === 'number' && Number.isFinite(value);
+        const persisted = msg.persisted_at && (!dev.last_persisted || msg.persisted_at > dev.last_persisted);
         const next = { ...dev, is_online: true, offline_minutes: null,
             power: valid(power) ? power : dev.power,
             temperature: valid(msg.temperature) ? msg.temperature : dev.temperature,
-            last_sync: msg.label || dev.last_sync };
+            last_sync: msg.label || dev.last_sync,
+            last_received: msg.label || dev.last_received,
+            last_persisted: persisted ? msg.persisted_at : dev.last_persisted };
         next.status = next.temperature >= (data.kpi?.temperature_alert ?? 60) ? 'warning' : 'online';
         data.devices = data.devices.map(item => item.id === dev.id ? next : item);
         if (!snapshot) {
@@ -681,7 +690,7 @@ export class SmartSolarDashboard extends Component {
             const receivedAt = this._deviceRealtime?.get(dev.id)?.receivedAt;
             const lastSeen = receivedAt ?? (syncedAt || 0);
             const age = lastSeen ? now - lastSeen : Infinity;
-            const waiting = this._deviceHealthStartedAt != null && receivedAt == null;
+            const waiting = this._deviceHealthStartedAt != null && receivedAt == null && !dev.last_received;
             if (!waiting && (receivedAt != null || dev.is_online) && age <= DEVICE_TIMEOUT_MS) {
                 online++;
                 if (dev.is_online) return dev;
@@ -713,6 +722,14 @@ export class SmartSolarDashboard extends Component {
 
     deviceSyncLabel(value) {
         return value ? (value.length >= 19 ? value.slice(11, 19) : value) : '—';
+    }
+
+    deviceSyncDetails(dev) {
+        return [
+            _t("Nhận gần nhất") + " · " + (dev.last_received || "—"),
+            _t("Lưu mẫu gần nhất") + " · " + (dev.last_persisted || "—"),
+            _t("Tổng hợp đến") + " · " + (dev.last_summarized || "—"),
+        ].join("\n");
     }
 
     _appendRealtimePoint(msg) {

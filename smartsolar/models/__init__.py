@@ -7,3 +7,4 @@ from . import charge_power_summary
 from . import grid_tie_inverter_summary
 
 from . import smartsolar_battery
+from . import ir_websocket

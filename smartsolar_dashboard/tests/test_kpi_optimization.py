@@ -48,9 +48,9 @@ class TestKpiOptimization(TransactionCase):
             'energy_kwh': result['counters']['energy_total']['energy']})
 
     def comparison(self, start=None, end=None, cache=None):
-        with patch.object(type(self.dashboard), '_resolve_time_range', return_value=(
-                TIME_RANGE_CONFIG['1week'], start or self.start, end or self.end)):
-            return self.dashboard.get_energy_comparison('1week', self.system.id, cache)
+        return self.dashboard.get_energy_comparison(
+            '1week', self.system.id, cache,
+            date_bounds=(start or self.start, end or self.end))
 
     def test_completed_day_summary_equals_raw_including_midnight_segments(self):
         raw = self.raw(-10) | self.raw(10) | self.raw(60) | self.raw(86410)
@@ -222,9 +222,8 @@ class TestKpiOptimization(TransactionCase):
             self.comparison(cache={})
             self.assertEqual(fn.call_count, 3)
             other = self.system.copy({'code': 'KPI-CACHE-OTHER'})
-            with patch.object(type(self.dashboard), '_resolve_time_range', return_value=(
-                    TIME_RANGE_CONFIG['1week'], self.start, self.end)):
-                self.dashboard.get_energy_comparison('1week', other.id, cache)
+            self.dashboard.get_energy_comparison(
+                '1week', other.id, cache, date_bounds=(self.start, self.end))
             self.assertEqual(fn.call_count, 4)
 
     def test_request_cutoff_keeps_previous_month_when_clock_crosses_midnight(self):

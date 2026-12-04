@@ -92,7 +92,7 @@
                                     <div class="ss_device_identity"><span class="ss_device_dot" t-att-class="deviceDotClass(dev)"/><span class="ss_device_name" t-esc="dev.name"/><span class="ss_device_meta" t-esc="deviceTypeLabel(dev.type)"/></div>
                                     <div class="ss_device_metric"><span t-esc="dev.type === 'charge_power' ? 'PV' : 'AC'"/><strong><t t-esc="fmtNumber(dev.is_online ? dev.power : null, 1)"/> W</strong></div>
                                     <div class="ss_device_metric" t-att-class="{ alert: dev.is_online and dev.temperature >= state.data.kpi.temperature_alert }"><strong><t t-esc="fmtNumber(dev.is_online ? dev.temperature : null, 1)"/>°C</strong></div>
-                                    <div class="ss_device_sync" t-att-title="dev.last_sync || 'Chưa đồng bộ'"><i class="fa fa-clock-o"/><strong t-esc="deviceSyncLabel(dev.last_sync)"/></div>
+                                    <div class="ss_device_sync" t-att-title="deviceSyncDetails(dev)"><i class="fa fa-clock-o"/><strong t-esc="deviceSyncLabel(dev.last_sync)"/></div>
                                 </button>
                             </t>
                         </div>

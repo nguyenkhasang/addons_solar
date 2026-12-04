@@ -1,0 +1,12 @@
+<odoo noupdate="1">
+    <record id="ir_cron_process_chat" model="ir.cron">
+        <field name="name">SmartSolar AI: xử lý hàng đợi Discuss</field>
+        <field name="model_id" ref="model_smartsolar_ai_chat_job"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_process()</field>
+        <field name="user_id" ref="base.user_root"/>
+        <field name="interval_number">1</field>
+        <field name="interval_type">minutes</field>
+        <field name="priority">8</field>
+    </record>
+</odoo>

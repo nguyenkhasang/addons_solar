@@ -9,7 +9,7 @@
             <field name="arch" type="xml">
                 <form string="Thiết bị Smart Solar">
                     <header>
-                        <button name="action_sync_data" string="Đồng bộ dữ liệu"
+                        <button name="action_sync_data" string="Đồng bộ dữ liệu" groups="base.group_system"
                                 type="object" class="btn-primary"/>
                     </header>
                     <sheet>

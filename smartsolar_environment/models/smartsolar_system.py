@@ -172,6 +172,7 @@ class SmartSolarSystem(models.Model):
     def action_fetch_environment(self):
         """Nut bam thu cong: lay du lieu moi truong ngay lap tuc."""
         self.ensure_one()
+        self.check_access('write')
         record = self._fetch_environment_data()
         return {
             'type': 'ir.actions.client',

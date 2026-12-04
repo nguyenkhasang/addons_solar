@@ -10,17 +10,17 @@
                 <form string="Hệ thống Smart Solar">
                     <header>
                         <button name="action_install" string="Lắp đặt" type="object"
-                                invisible="state != 'draft'" class="btn-primary"/>
+                                invisible="state != 'draft'" class="btn-primary" groups="base.group_system"/>
                         <button name="action_start_operating" string="Vận hành" type="object"
-                                invisible="state != 'installed'" class="btn-primary"/>
+                                invisible="state != 'installed'" class="btn-primary" groups="base.group_system"/>
                         <button name="action_maintenance" string="Bảo trì" type="object"
-                                invisible="state not in ['installed', 'operating']"/>
+                                invisible="state not in ['installed', 'operating']" groups="base.group_system"/>
                         <button name="action_inactive" string="Ngừng" type="object"
-                                invisible="state == 'inactive'"/>
+                                invisible="state == 'inactive'" groups="base.group_system"/>
                         <button name="action_draft" string="Đặt lại" type="object"
-                                invisible="state == 'draft'"/>
+                                invisible="state == 'draft'" groups="base.group_system"/>
                         <button name="action_sync_mqsolar_websocket" string="Đồng bộ WebSocket"
-                                type="object" class="btn-secondary"/>
+                                type="object" class="btn-secondary" groups="base.group_system"/>
                         <field name="state" widget="statusbar"
                                statusbar_visible="draft,installed,operating"/>
                     </header>
@@ -42,7 +42,7 @@
                                 <field name="company_id"/>
                                 <field name="user_id"/>
                             </group>
-                            <group string="Cấu hình MQSolar">
+                            <group string="Cấu hình MQSolar" groups="base.group_system">
                                 <field name="mqsolar_ws_url"/>
                                 <field name="mqsolar_cloud_token"/>
                                 <field name="mqsolar_ws_listen_seconds"/>

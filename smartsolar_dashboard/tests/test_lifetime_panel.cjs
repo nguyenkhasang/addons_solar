@@ -3,7 +3,7 @@ const fs=require('node:fs'), path=require('node:path'), assert=require('node:ass
 const root=path.resolve(__dirname,'../..');
 const dom=new JSDOM('<main id="root"></main>',{runScripts:'outside-only',pretendToBeVisual:true});
 const w=dom.window;
-w.eval(fs.readFileSync(root+'/../odoo-19.0/addons/web/static/lib/owl/owl.js','utf8'));
+w.eval(fs.readFileSync(path.join(process.env.ODOO_PROJECT_DIR || path.join(root, '../odoo-19.0'), 'addons/web/static/lib/owl/owl.js'),'utf8'));
 Object.assign(w,{Component:w.owl.Component,useState:w.owl.useState,SystemOverview:class{},BmsHistory:class{},
     registry:{category:()=>({add(){}})},_t:x=>x});
 w.eval(fs.readFileSync(root+'/smartsolar_dashboard/static/src/components/dashboard/dashboard.js','utf8')
@@ -18,7 +18,10 @@ class Panel extends w.owl.Component {
 }
 for(const name of ['fmtNumber','fmtMoney']) Panel.prototype[name]=w.Dashboard.prototype[name];
 const xml=fs.readFileSync(root+'/smartsolar_dashboard/static/src/components/dashboard/dashboard.xml','utf8');
-const panel=xml.slice(xml.indexOf('            <div class="ss_lifetime_grid"'),xml.indexOf('            <div class="ss_time_bar"'));
+const document = new w.DOMParser().parseFromString(xml, 'text/xml');
+const serializer = new w.XMLSerializer();
+const panel = ['.ss_lifetime_grid', '.ss_lifetime_meta']
+    .map(selector => serializer.serializeToString(document.querySelector(selector))).join('');
 const tick=()=>new Promise(r=>w.requestAnimationFrame(()=>w.requestAnimationFrame(r)));
 (async()=>{
     const app=new w.owl.App(Panel,{templates:'<templates><t t-name="Panel">'+panel+'</t></templates>'});

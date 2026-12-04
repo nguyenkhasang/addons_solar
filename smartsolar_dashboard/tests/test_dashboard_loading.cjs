@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const root=path.resolve(__dirname,'../..');
 const dom=new JSDOM('<main id="root"></main>',{runScripts:'outside-only',pretendToBeVisual:true});
 const w=dom.window;
-w.eval(fs.readFileSync(root+'/../odoo-19.0/addons/web/static/lib/owl/owl.js','utf8'));
+w.eval(fs.readFileSync(path.join(process.env.ODOO_PROJECT_DIR || path.join(root, '../odoo-19.0'), 'addons/web/static/lib/owl/owl.js'),'utf8'));
 Object.assign(w,{Component:w.owl.Component,useState:w.owl.useState,useRef:w.owl.useRef,useEffect:w.owl.useEffect,
     onWillUnmount:w.owl.onWillUnmount,onMounted:w.owl.onMounted,onWillStart:w.owl.onWillStart,
     SystemOverview:class{},registry:{category:()=>({add(){}})},_t:x=>x});

@@ -1,0 +1,32 @@
+<odoo>
+    <record id="smartsolar_system_company_rule" model="ir.rule">
+        <field name="name">smartsolar_system company</field>
+        <field name="model_id" ref="model_smartsolar_system"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="smartsolar_device_company_rule" model="ir.rule">
+        <field name="name">smartsolar_device company</field>
+        <field name="model_id" ref="model_smartsolar_device"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="charge_power_company_rule" model="ir.rule">
+        <field name="name">charge_power company</field>
+        <field name="model_id" ref="model_charge_power"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="grid_tie_inverter_company_rule" model="ir.rule">
+        <field name="name">grid_tie_inverter company</field>
+        <field name="model_id" ref="model_grid_tie_inverter"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="charge_power_summary_company_rule" model="ir.rule">
+        <field name="name">charge_power_summary company</field>
+        <field name="model_id" ref="model_charge_power_summary"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="grid_tie_inverter_summary_company_rule" model="ir.rule">
+        <field name="name">grid_tie_inverter_summary company</field>
+        <field name="model_id" ref="model_grid_tie_inverter_summary"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+</odoo>

@@ -19,6 +19,15 @@ class SmartSolarSystem(models.Model):
     _inherit = ['mail.thread', 'mail.activity.mixin']
     _order = 'name'
 
+    @api.model
+    def _realtime_channels(self, system_id=None):
+        if not self.env.user.has_group('base.group_user'):
+            return []
+        domain = [('active', '=', True)]
+        if system_id is not None:
+            domain.append(('id', '=', system_id))
+        return [f'smartsolar.realtime.{system.id}' for system in self.search(domain)]
+
     name = fields.Char(string='Ten he thong', required=True, index=True, tracking=True)
     code = fields.Char(string='Ma he thong', required=True, index=True, tracking=True)
     active = fields.Boolean(string='Kich hoat', default=True)
@@ -52,9 +61,10 @@ class SmartSolarSystem(models.Model):
         string='MQSolar WebSocket URL',
         default='wss://api.manhquansolar.io.vn/ws',
         required=True,
+        groups='base.group_system',
         help='Endpoint websocket MQSolar. Token duoc them vao query string token=...',
     )
-    mqsolar_cloud_token = fields.Char(string='MQSolar Cloud Token')
+    mqsolar_cloud_token = fields.Char(string='MQSolar Cloud Token', groups='base.group_system')
     mqsolar_ws_listen_seconds = fields.Integer(
         string='Thoi gian lang nghe WS (giay)',
         default=20,
@@ -125,6 +135,7 @@ class SmartSolarSystem(models.Model):
 
     def action_sync_mqsolar_websocket(self):
         self.ensure_one()
+        self.check_access('write')
         result = self._sync_devices_from_mqsolar_websocket()
         return {
             'type': 'ir.actions.client',
@@ -290,8 +301,28 @@ class SmartSolarSystem(models.Model):
         # Let the cron transaction fail if any source cannot be aggregated.
         self.env['charge.power.summary']._aggregate_hourly(hours)
         self.env['grid.tie.inverter.summary']._aggregate_hourly(hours)
+        self._update_summary_heartbeats(started - timedelta(hours=hours + 1))
         self.env['ir.config_parameter'].sudo().set_param(key, started)
         return True
+
+    @api.model
+    def _update_summary_heartbeats(self, since):
+        self.env.cr.execute("""
+            WITH completed AS (
+                SELECT device_id, 'charge_power' AS kind, MAX(bucket_start) AS latest
+                  FROM charge_power_summary WHERE bucket_type='hour' AND bucket_start >= %s GROUP BY device_id
+                UNION ALL
+                SELECT device_id, 'grid_tie_inverter', MAX(bucket_start)
+                  FROM grid_tie_inverter_summary WHERE bucket_type='hour' AND bucket_start >= %s GROUP BY device_id
+            )
+            UPDATE smartsolar_device device
+               SET last_summarized_through = completed.latest + INTERVAL '1 hour'
+              FROM completed
+             WHERE device.id=completed.device_id AND device.device_type=completed.kind
+               AND (device.last_summarized_through IS NULL
+                    OR device.last_summarized_through < completed.latest + INTERVAL '1 hour')
+        """, [since, since])
+        self.env['smartsolar.device'].invalidate_model(['last_summarized_through'])
 
     @api.model
     def _cron_aggregate_daily(self):
@@ -346,11 +377,14 @@ class SmartSolarSystem(models.Model):
 
         if raw_days > 0:
             cutoff = (now - timedelta(days=raw_days)).replace(minute=0, second=0, microsecond=0)
+            # Retention keeps hourly summaries available after raw expires.
+            self.env.cr.execute("SELECT set_config('smartsolar.raw_retention_purge', 'on', true)")
             for table in ('charge_power', 'grid_tie_inverter'):
                 self.env.cr.execute(
                     f"DELETE FROM {table} WHERE record_date < %s", [cutoff]
                 )
                 _logger.info('[purge] %s: deleted %s rows older than %s', table, self.env.cr.rowcount, cutoff)
+            self.env.cr.execute("SELECT set_config('smartsolar.raw_retention_purge', 'off', true)")
 
         if hourly_days > 0:
             cutoff = now - timedelta(days=hourly_days)

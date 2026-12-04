@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 from itertools import groupby
 
 from odoo import models, fields, api, _
+from odoo.addons.smartsolar.models.telemetry_access import execute_telemetry_read
 from .electricity_tariff import DEFAULT_RATES, electricity_bill
 
 _UTC7 = timezone(timedelta(hours=7))
@@ -200,8 +201,10 @@ class SmartSolarDashboard(models.AbstractModel):
             dev_domain.append(('system_id', '=', int(system_id)))
 
         total_systems = System.search_count(sys_domain)
-        total_devices = Device.search_count(dev_domain)
-        online_devices = Device.search_count(dev_domain + [('is_online', '=', True)])
+        devices = Device.search(dev_domain)
+        now = fields.Datetime.now()
+        total_devices = len(devices)
+        online_devices = sum(device._telemetry_is_online(now) for device in devices)
         offline_devices = total_devices - online_devices
         capacity_kw = sum(System.search(sys_domain).mapped('capacity') or [0])
         current_power_w = self._get_current_total_power(system_id)
@@ -366,7 +369,7 @@ class SmartSolarDashboard(models.AbstractModel):
         # Prefer confirmed completed-day summaries, which survive raw retention.
         # For other days, the daily PV register resets at midnight: sum per-device
         # daily maxima, never a MAX across the whole month.
-        self.env.cr.execute(f"""
+        execute_telemetry_read(self.env, f"""
             WITH retained AS (
                 SELECT timezone('{tz}', bucket_start AT TIME ZONE 'UTC')::date AS day,
                        device_id, energy_kwh AS kwh
@@ -427,7 +430,7 @@ class SmartSolarDashboard(models.AbstractModel):
                 WHERE 1=1 {sys_filter} GROUP BY device_id
             ) t
         """
-        self.env.cr.execute(sql, params)
+        execute_telemetry_read(self.env, sql, params)
         return float(self.env.cr.fetchone()[0] or 0)
 
     @api.model
@@ -445,7 +448,7 @@ class SmartSolarDashboard(models.AbstractModel):
                 ORDER BY device_id, bucket_start DESC
             ) t
         """
-        self.env.cr.execute(sql_sum, params)
+        execute_telemetry_read(self.env, sql_sum, params)
         val = float(self.env.cr.fetchone()[0] or 0)
         if val > 0:
             return val
@@ -455,7 +458,7 @@ class SmartSolarDashboard(models.AbstractModel):
                 WHERE 1=1 {sys_filter} GROUP BY device_id
             ) t
         """
-        self.env.cr.execute(sql_raw, params)
+        execute_telemetry_read(self.env, sql_raw, params)
         return float(self.env.cr.fetchone()[0] or 0)
 
     @api.model
@@ -475,7 +478,7 @@ class SmartSolarDashboard(models.AbstractModel):
                       {sys_filter} GROUP BY device_id
             ) t
         """
-        self.env.cr.execute(sql, params)
+        execute_telemetry_read(self.env, sql, params)
         return float(self.env.cr.fetchone()[0] or 0)
 
     @api.model
@@ -495,7 +498,7 @@ class SmartSolarDashboard(models.AbstractModel):
                       {sys_filter} GROUP BY device_id
             ) t
         """
-        self.env.cr.execute(sql, params)
+        execute_telemetry_read(self.env, sql, params)
         return float(self.env.cr.fetchone()[0] or 0)
 
     @api.model
@@ -515,7 +518,7 @@ class SmartSolarDashboard(models.AbstractModel):
                       {sys_filter} GROUP BY device_id
             ) t
         """
-        self.env.cr.execute(sql, params)
+        execute_telemetry_read(self.env, sql, params)
         return float(self.env.cr.fetchone()[0] or 0)
 
     @api.model
@@ -535,7 +538,7 @@ class SmartSolarDashboard(models.AbstractModel):
                   = timezone('{tz}', NOW())::date {sys_filter}
             GROUP BY hour ORDER BY max_w DESC LIMIT 1
         """
-        self.env.cr.execute(sql, params)
+        execute_telemetry_read(self.env, sql, params)
         row = self.env.cr.fetchone()
         if row:
             return {'hour': int(row[0]), 'power_w': round(float(row[1] or 0), 0)}
@@ -555,7 +558,7 @@ class SmartSolarDashboard(models.AbstractModel):
         }[metric]
         self.env.flush_all()
         scope = ' AND d.system_id = %s' if system_id else ''
-        self.env.cr.execute(f"""
+        execute_telemetry_read(self.env, f"""
             SELECT d.id FROM smartsolar_device d
               JOIN smartsolar_system s ON s.id = d.system_id
              WHERE d.active AND s.active AND d.device_type = %s {scope}
@@ -579,7 +582,7 @@ class SmartSolarDashboard(models.AbstractModel):
         if len(devices) == 1:
             # Deduplicate before testing for NULL: the latest id supersedes
             # earlier observations even when its measurement is missing.
-            self.env.cr.execute(samples_sql + """
+            execute_telemetry_read(self.env, samples_sql + """
                 SELECT record_date, watts
                   FROM (
                     SELECT DISTINCT ON (record_date) record_date, watts
@@ -590,7 +593,7 @@ class SmartSolarDashboard(models.AbstractModel):
             """, [devices])
             at, watts = self.env.cr.fetchone() or (None, None)
         else:
-            self.env.cr.execute(samples_sql + """
+            execute_telemetry_read(self.env, samples_sql + """
                 SELECT device_id, record_date, watts FROM samples ORDER BY record_date, id
             """, [devices])
             at, watts = self._peak_from_observations(self.env.cr.fetchall(), len(devices))
@@ -641,7 +644,7 @@ class SmartSolarDashboard(models.AbstractModel):
                       {sys_filter} GROUP BY device_id
             ) t
         """
-        self.env.cr.execute(sql_today, params_today)
+        execute_telemetry_read(self.env, sql_today, params_today)
         today_kwh = float(self.env.cr.fetchone()[0] or 0)
 
         # Trung bình 7 ngày gần nhất (cùng khoảng giờ trong ngày — dùng SQL để tránh UTC edge cases)
@@ -659,7 +662,7 @@ class SmartSolarDashboard(models.AbstractModel):
                 GROUP BY d, device_id
             ) t
         """
-        self.env.cr.execute(sql_avg, params_avg)
+        execute_telemetry_read(self.env, sql_avg, params_avg)
         avg_kwh = float(self.env.cr.fetchone()[0] or 0)
 
         if avg_kwh > 0:
@@ -677,7 +680,8 @@ class SmartSolarDashboard(models.AbstractModel):
     @api.model
     def get_heatmap_data(self, system_id=None):
         """Ma trận 24h × 30 ngày cho các luồng công suất chính."""
-        params = []
+        end = self.env.context.get('smartsolar_dashboard_end_at') or fields.Datetime.now()
+        params = [end - timedelta(days=30), end]
         sys_filter = ''
         if system_id:
             sys_filter = 'AND system_id = %s'
@@ -691,7 +695,7 @@ class SmartSolarDashboard(models.AbstractModel):
                     EXTRACT(HOUR FROM timezone('{tz}', record_date AT TIME ZONE 'UTC'))::int AS hour,
                     AVG(output_power) AS avg_w
                 FROM grid_tie_inverter
-                WHERE record_date >= (NOW() AT TIME ZONE 'UTC') - INTERVAL '30 days' {sys_filter}
+                WHERE record_date >= %s AND record_date < %s {sys_filter}
                 GROUP BY day, hour ORDER BY day, hour
             """,
             'pv_input': f"""
@@ -700,7 +704,7 @@ class SmartSolarDashboard(models.AbstractModel):
                     EXTRACT(HOUR FROM timezone('{tz}', record_date AT TIME ZONE 'UTC'))::int AS hour,
                     AVG(pv_voltage * pv_current) AS avg_w
                 FROM charge_power
-                WHERE record_date >= (NOW() AT TIME ZONE 'UTC') - INTERVAL '30 days' {sys_filter}
+                WHERE record_date >= %s AND record_date < %s {sys_filter}
                 GROUP BY day, hour ORDER BY day, hour
             """,
             'total_load': f"""
@@ -709,7 +713,7 @@ class SmartSolarDashboard(models.AbstractModel):
                     EXTRACT(HOUR FROM timezone('{tz}', record_date AT TIME ZONE 'UTC'))::int AS hour,
                     AVG(COALESCE(output_power, 0) + COALESCE(limiter_power, 0)) AS avg_w
                 FROM grid_tie_inverter
-                WHERE record_date >= (NOW() AT TIME ZONE 'UTC') - INTERVAL '30 days' {sys_filter}
+                WHERE record_date >= %s AND record_date < %s {sys_filter}
                 GROUP BY day, hour ORDER BY day, hour
             """,
         }
@@ -717,7 +721,7 @@ class SmartSolarDashboard(models.AbstractModel):
         data_maps = {}
         days_set = set()
         for metric, sql in queries.items():
-            self.env.cr.execute(sql, params)
+            execute_telemetry_read(self.env, sql, params)
             data_map = defaultdict(dict)
             for day, hour, avg_w in self.env.cr.fetchall():
                 key = day.strftime('%Y-%m-%d') if hasattr(day, 'strftime') else str(day)
@@ -767,7 +771,7 @@ class SmartSolarDashboard(models.AbstractModel):
               {sys_filter}
             GROUP BY month ORDER BY month
         """
-        self.env.cr.execute(sql, params)
+        execute_telemetry_read(self.env, sql, params)
         rows = list(self.env.cr.fetchall())
 
         now = _to_local(fields.Datetime.now(), self._get_system_timezone(system_id))
@@ -812,7 +816,7 @@ class SmartSolarDashboard(models.AbstractModel):
                 ORDER BY device_id, record_date DESC
             ) t
         """
-        self.env.cr.execute(sql_gti, params)
+        execute_telemetry_read(self.env, sql_gti, params)
         gti_total = self.env.cr.fetchone()[0] or 0
         return float(gti_total)
 
@@ -834,7 +838,7 @@ class SmartSolarDashboard(models.AbstractModel):
                       {sys_filter} GROUP BY device_id
             ) t
         """
-        self.env.cr.execute(sql_gti, params)
+        execute_telemetry_read(self.env, sql_gti, params)
         gti = self.env.cr.fetchone()[0] or 0
         return float(gti)
 
@@ -854,7 +858,7 @@ class SmartSolarDashboard(models.AbstractModel):
                 ORDER BY device_id, bucket_start DESC
             ) t
         """
-        self.env.cr.execute(sql_gti, params)
+        execute_telemetry_read(self.env, sql_gti, params)
         gti = self.env.cr.fetchone()[0] or 0
         if gti == 0:
             return self._get_total_energy_from_raw(system_id)
@@ -868,7 +872,7 @@ class SmartSolarDashboard(models.AbstractModel):
             sys_filter = 'AND system_id = %s'
             params.append(int(system_id))
         sql_gti = f"SELECT COALESCE(SUM(max_e), 0) FROM (SELECT MAX(energy_total) AS max_e FROM grid_tie_inverter WHERE 1=1 {sys_filter} GROUP BY device_id) t"
-        self.env.cr.execute(sql_gti, params)
+        execute_telemetry_read(self.env, sql_gti, params)
         return float(self.env.cr.fetchone()[0] or 0)
 
     def _read_chart_rows(self, kind, cfg, start, end, system_id=None, device_ids=None):
@@ -877,7 +881,7 @@ class SmartSolarDashboard(models.AbstractModel):
         builder = getattr(self, f'_build_{kind}_{source}_sql')
         args = (cfg, start, end, system_id)
         sql, params = builder(*args) if kind == 'temperature' else builder(*args, device_ids)
-        self.env.cr.execute(sql, params)
+        execute_telemetry_read(self.env, sql, params)
         return list(self.env.cr.fetchall())
 
     # ------------------------------------------------------------------
@@ -1106,7 +1110,7 @@ class SmartSolarDashboard(models.AbstractModel):
                    SUM(paired_count), SUM(sample_count), MAX(skew)
               FROM per_system GROUP BY bucket ORDER BY bucket
         """.format(scope=scope, bucket=bucket)
-        self.env.cr.execute(sql, params)
+        execute_telemetry_read(self.env, sql, params)
         rows = self.env.cr.fetchall()
         number = lambda value: round(float(value), 3) if value is not None else None
         tz = self._get_system_timezone(system_id)
@@ -1132,14 +1136,14 @@ class SmartSolarDashboard(models.AbstractModel):
             sql, params = self._build_battery_raw_sql(cfg, date_from, date_to, system_id, device_ids)
         else:
             sql, params = self._build_battery_summary_sql(cfg, date_from, date_to, system_id, device_ids)
-        self.env.cr.execute(sql, params)
+        execute_telemetry_read(self.env, sql, params)
         rows = list(self.env.cr.fetchall())
         if cfg['source'] != 'raw':
             for raw_cfg, edge_from, edge_to in self._summary_edge_ranges(
                     cfg, date_from, date_to, system_id):
                 edge_sql, edge_params = self._build_battery_raw_sql(
                     raw_cfg, edge_from, edge_to, system_id, device_ids)
-                self.env.cr.execute(edge_sql, edge_params)
+                execute_telemetry_read(self.env, edge_sql, edge_params)
                 rows.extend(self.env.cr.fetchall())
             rows = self._merge_rows(rows)
         timezone_name = self._get_system_timezone(system_id)
@@ -1453,7 +1457,7 @@ class SmartSolarDashboard(models.AbstractModel):
         # Check freshness once for the whole range. Late raw samples or a missing
         # device must fall back to raw, rather than using a partial/stale summary.
         scope = ' AND system_id = %s' if system_id else ''
-        self.env.cr.execute(f"""
+        execute_telemetry_read(self.env, f"""
             WITH samples AS (
                 SELECT timezone(%s, record_date AT TIME ZONE 'UTC') AS local_at,
                        device_id, write_date
@@ -1704,7 +1708,7 @@ class SmartSolarDashboard(models.AbstractModel):
             if system_id:
                 sys_filter = 'AND system_id = %s'
                 params.append(int(system_id))
-            self.env.cr.execute(f"""
+            execute_telemetry_read(self.env, f"""
                 SELECT COALESCE(SUM(limiter_energy_kwh), 0),
                        COALESCE(SUM(energy_kwh), 0), COUNT(*)
                   FROM grid_tie_inverter_summary
@@ -1740,7 +1744,7 @@ class SmartSolarDashboard(models.AbstractModel):
                 if system_id:
                     filters = ' AND system_id = %s'
                     params.append(int(system_id))
-                self.env.cr.execute("""
+                execute_telemetry_read(self.env, """
                     SELECT device_id, MIN(limiter_total),MAX(limiter_total),MIN(energy_total),MAX(energy_total),
                            MAX(ABS(output_power)),MAX(ABS(limiter_power))
                       FROM grid_tie_inverter WHERE record_date >= %s AND record_date < %s
@@ -1798,7 +1802,7 @@ class SmartSolarDashboard(models.AbstractModel):
         if system_id:
             filters = ' AND system_id = %s'
             params.append(int(system_id))
-        self.env.cr.execute("""
+        execute_telemetry_read(self.env, """
             SELECT DISTINCT ON(device_id,record_date) device_id,record_date,output_power,limiter_power
               FROM grid_tie_inverter WHERE record_date >= %s AND record_date <= %s
                AND device_id IS NOT NULL {filters} ORDER BY device_id,record_date,id DESC
@@ -1884,7 +1888,7 @@ class SmartSolarDashboard(models.AbstractModel):
                   ) p ON TRUE
                  WHERE d.branch = {branch}
             """)
-        self.env.cr.execute(f"""
+        execute_telemetry_read(self.env, f"""
             WITH samples AS MATERIALIZED (
                 SELECT id, device_id, record_date, limiter_total, energy_total,
                        counter_validity->>'limiter_total' AS limiter_valid,
@@ -1988,7 +1992,7 @@ class SmartSolarDashboard(models.AbstractModel):
             + [date_from, date_to] + extra
             + [date_from, date_from, date_to]
         )
-        self.env.cr.execute(sql, params)
+        execute_telemetry_read(self.env, sql, params)
         row = self.env.cr.fetchone() or (0.0, 0)
         return float(row[0] or 0.0), int(row[1] or 0)
 
@@ -2008,31 +2012,39 @@ class SmartSolarDashboard(models.AbstractModel):
 
     def _format_device_status(self, devices, temperature_alert):
         result = []
+        now = fields.Datetime.now()
+
+        def local_label(at):
+            return _to_utc7(at).strftime('%Y-%m-%d %H:%M:%S') if at else ''
+
         for dev in devices:
             latest_temp = 0.0
             latest_power = 0.0
+            rec = False
             if dev.device_type == 'grid_tie_inverter':
                 rec = self.env['grid.tie.inverter'].search_fetch(
-                    [('device_id', '=', dev.id)], ['temperature', 'output_power'],
+                    [('device_id', '=', dev.id)], ['temperature', 'output_power', 'record_date'],
                     limit=1, order='record_date desc')
                 if rec:
                     latest_temp = rec.temperature
                     latest_power = rec.output_power
             elif dev.device_type == 'charge_power':
                 rec = self.env['charge.power'].search_fetch(
-                    [('device_id', '=', dev.id)], ['temperature', 'pv_voltage', 'pv_current'],
+                    [('device_id', '=', dev.id)], ['temperature', 'pv_voltage', 'pv_current', 'record_date'],
                     limit=1, order='record_date desc')
                 if rec:
                     latest_temp = rec.temperature
                     latest_power = rec.pv_voltage * rec.pv_current
             status = 'offline'
-            if dev.is_online:
+            last_seen = dev.last_received_at or dev.last_sync_date
+            online = dev._telemetry_is_online(now)
+            if online:
                 status = 'warning' if latest_temp >= temperature_alert else 'online'
 
             # Tính thời gian offline (phút)
             offline_minutes = None
-            if not dev.is_online and dev.last_sync_date:
-                delta = fields.Datetime.now() - dev.last_sync_date
+            if not online and last_seen:
+                delta = now - last_seen
                 offline_minutes = int(delta.total_seconds() / 60)
 
             result.append({
@@ -2041,12 +2053,15 @@ class SmartSolarDashboard(models.AbstractModel):
                 'guid': dev.device_guid,
                 'system_id': dev.system_id.id,
                 'type': dev.device_type,
-                'is_online': dev.is_online,
+                'is_online': online,
                 'status': status,
                 'temperature': round(latest_temp, 1),
                 'power': round(latest_power, 2),
                 'firmware': dev.firmware_version or '',
-                'last_sync': _to_utc7(dev.last_sync_date).strftime('%Y-%m-%d %H:%M:%S') if dev.last_sync_date else '',
+                'last_sync': local_label(last_seen),
+                'last_received': local_label(dev.last_received_at),
+                'last_persisted': local_label(rec.record_date if rec else None),
+                'last_summarized': local_label(dev.last_summarized_through),
                 'system_name': dev.system_id.name if dev.system_id else '',
                 'offline_minutes': offline_minutes,
             })

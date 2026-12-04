@@ -14,6 +14,7 @@ from __future__ import annotations
 from datetime import timezone
 
 from odoo import fields
+from odoo.addons.smartsolar.models.telemetry_access import execute_telemetry_read
 
 from .base_repository import BaseRepository
 from ..domain.value_objects import TimeRange, UTC7
@@ -100,7 +101,7 @@ class AlarmRepository(BaseRepository):
                  WHERE {whr}
               GROUP BY device_id, device_guid, status
             """.format(table=table, whr=' AND '.join(where))
-            self.env.cr.execute(sql, params)
+            execute_telemetry_read(self.env, sql, params)
             for dev_id, guid, status, last_seen, n in self.env.cr.fetchall():
                 if classify_status(status) == 'normal':
                     continue

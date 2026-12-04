@@ -65,10 +65,10 @@ class SmartSolarDashboardController(http.Controller):
         except (TypeError, ValueError):
             sid = None
 
-        channel = f'smartsolar.realtime.{sid}' if sid else 'smartsolar.realtime.all'
+        channels = request.env['smartsolar.system']._realtime_channels(sid)
 
         notifications = request.env['bus.bus']._poll(
-            [channel],
+            channels,
             last=int(last_id or 0),
         )
 

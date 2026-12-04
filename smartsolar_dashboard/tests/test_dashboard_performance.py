@@ -118,6 +118,59 @@ class TestDashboardPerformance(TransactionCase):
             self.assertEqual(self.fast.get_heatmap_data(self.system.id),
                              self.original.get_heatmap_data(self.system.id))
 
+    def test_heatmap_cache_refreshes_closed_hours_and_preserves_retention(self):
+        now = fields.Datetime.now()
+        self.at = now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=2)
+        raw = self.inverter()
+        other = self.inverter(60, output_power=400)
+        self.env['grid.tie.inverter.summary'].create({
+            'device_id': self.gti.id, 'system_id': self.system.id,
+            'bucket_type': 'hour', 'bucket_start': self.at, 'quality_version': 4,
+            'sample_count': 2, 'metric_statistics': {
+                'output_power': {'sum': 600, 'count': 2},
+                'total_load_power': {'sum': 800, 'count': 2}}})
+        self.charger(30)
+        self.env.flush_all()
+        expected = self.original.get_heatmap_data(self.system.id)
+        self.fast._cron_refresh_heatmap_cache()
+        start = now - timedelta(days=30)
+        window, dirty, ranges = self.fast._heatmap_window(start, now)
+        self.assertIsNotNone(window)
+        self.assertNotIn(self.at, dirty)
+        self.assertFalse(any(lower <= self.at < upper for lower, upper in ranges))
+        self.assertEqual(self.fast.get_heatmap_data(self.system.id), expected)
+
+        raw.output_power = 600
+        self.env.flush_all()
+        self.assertIn(self.at, self.fast._heatmap_window(start, now)[1])
+        edited = self.fast.get_heatmap_data(self.system.id)
+        self.assertEqual(edited['series']['grid_out']['max_val'], 500)
+        self.fast._cron_refresh_heatmap_cache()
+        self.assertEqual(self.fast.get_heatmap_data(self.system.id), edited)
+
+        self.env.cr.execute("SELECT set_config('smartsolar.raw_retention_purge', 'on', true)")
+        (raw | other).unlink()
+        self.env.cr.execute("SELECT set_config('smartsolar.raw_retention_purge', 'off', true)")
+        self.assertEqual(self.fast.get_heatmap_data(self.system.id)['series']['grid_out']['max_val'], 300)
+        replacement = self.inverter(output_power=900)
+        replacement.unlink()
+        self.assertEqual(self.fast.get_heatmap_data(self.system.id)['series']['grid_out']['max_val'], 1)
+
+    def test_device_status_splits_received_stored_and_summarized(self):
+        self.inverter()
+        summary_through = self.at + timedelta(hours=1)
+        self.gti.write({'last_received_at': self.now - timedelta(seconds=4),
+                        'last_summarized_through': summary_through})
+        with patch.object(fields.Datetime, 'now', return_value=self.now):
+            status = self.fast._format_device_status(self.gti, 60)[0]
+        self.assertTrue(status['is_online'])
+        self.assertEqual(status['last_sync'], status['last_received'])
+        self.assertNotEqual(status['last_received'], status['last_persisted'])
+        self.assertNotEqual(status['last_persisted'], status['last_summarized'])
+        with patch.object(fields.Datetime, 'now', return_value=self.now + timedelta(seconds=7)):
+            status = self.fast._format_device_status(self.gti, 60)[0]
+        self.assertEqual(status['status'], 'offline')
+
     def test_request_reuses_today_between_global_single_meter_and_chart(self):
         self.ledger(); self.charger(); self.charger(60); self.inverter(); self.inverter(60)
         start = datetime(2026, 10, 13, 17)

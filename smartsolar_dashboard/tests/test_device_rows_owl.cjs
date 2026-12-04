@@ -3,7 +3,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('n
 const root=path.resolve(__dirname,'../..');
 const dom=new JSDOM('<main id="root"></main>',{runScripts:'outside-only',pretendToBeVisual:true});
 const w=dom.window;
-w.eval(fs.readFileSync(root+'/../odoo-19.0/addons/web/static/lib/owl/owl.js','utf8'));
+w.eval(fs.readFileSync(path.join(process.env.ODOO_PROJECT_DIR || path.join(root, '../odoo-19.0'), 'addons/web/static/lib/owl/owl.js'),'utf8'));
 Object.assign(w,{Component:w.owl.Component,useState:w.owl.useState,SystemOverview:class{},BmsHistory:class{},
     registry:{category:()=>({add(){}})},_t:x=>x});
 w.eval(fs.readFileSync(root+'/smartsolar_dashboard/static/src/components/dashboard/dashboard.js','utf8')
@@ -16,10 +16,11 @@ class DeviceRows extends w.owl.Component {
     static template='DeviceRows';
     setup(){this.state=w.owl.useState({systemId:1,data});this._deviceRealtime=new Map();this.action={doAction:a=>{clicked=a.res_id;}};}
 }
-for(const name of ['_updateDeviceFromRealtime','deviceSyncLabel','fmtNumber','deviceTypeLabel','onDeviceClick'])
+for(const name of ['_updateDeviceFromRealtime','_refreshDeviceHealth','deviceDotClass','deviceSyncLabel','deviceSyncDetails','fmtNumber','deviceTypeLabel','onDeviceClick'])
     DeviceRows.prototype[name]=w.Dashboard.prototype[name];
 const xml=fs.readFileSync(root+'/smartsolar_dashboard/static/src/components/dashboard/dashboard.xml','utf8');
-const panel=xml.slice(xml.indexOf('                    <div class="ss_device_panel"'),xml.indexOf('                    <!-- Nhiệt độ -->'));
+const document = new w.DOMParser().parseFromString(xml, 'text/xml');
+const panel = new w.XMLSerializer().serializeToString(document.querySelector('.ss_device_panel'));
 const tick=async()=>{await new Promise(r=>w.requestAnimationFrame(()=>w.requestAnimationFrame(r)));};
 (async()=>{
     const app=new w.owl.App(DeviceRows,{templates:'<templates><t t-name="DeviceRows">'+panel+'</t></templates>'});

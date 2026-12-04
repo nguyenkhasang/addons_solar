@@ -130,14 +130,12 @@ class TestEnergyDistribution(TransactionCase):
     def test_daily_consumption_reuses_branch_validation_and_keeps_missing_days(self):
         from datetime import datetime
         from unittest.mock import patch
-        from ..models.smartsolar_dashboard import TIME_RANGE_CONFIG
         dashboard = self.env['smartsolar.dashboard']
         start, end = datetime(2026, 10, 6, 17), datetime(2026, 10, 8, 17)
         flows = [dict(data=[1.8, 0.03], available=True, estimated=True, coverage_pct=75),
                  dict(data=[None, None], available=False)]
-        with patch.object(type(dashboard), '_resolve_time_range', return_value=(TIME_RANGE_CONFIG['1week'], start, end)), \
-                patch.object(type(dashboard), '_energy_distribution_for_range', side_effect=flows) as calculate:
-            result = dashboard.get_energy_comparison('1week', 123)
+        with patch.object(type(dashboard), '_energy_distribution_for_range', side_effect=flows) as calculate:
+            result = dashboard.get_energy_comparison('1week', 123, date_bounds=(start, end))
         self.assertEqual(result['labels'], ['2026-10-07', '2026-10-08'])
         self.assertEqual(result['inverter_kwh'], [1.8, None])
         self.assertEqual(result['grid_kwh'], [0.03, None])

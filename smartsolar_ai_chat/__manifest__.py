@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'Smart Solar AI Chat',
-    'version': '19.0.1.3.0',
+    'version': '19.0.1.4.0',
     'category': 'Custom',
     'summary': 'Trợ lý AI giám sát điện mặt trời ngay trong Discuss (chat Odoo)',
     'description': """
@@ -33,6 +33,8 @@
     'depends': ['smartsolar_ai', 'mail'],
     'data': [
         'data/ai_chat_data.xml',
+        'security/ir.model.access.csv',
+        'data/chat_job_cron.xml',
         'views/res_config_settings_views.xml',
     ],
     'assets': {

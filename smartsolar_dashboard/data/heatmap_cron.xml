@@ -1,0 +1,11 @@
+<odoo noupdate="1">
+    <record id="ir_cron_heatmap_cache" model="ir.cron">
+        <field name="name">SmartSolar: tổng hợp dữ liệu bản đồ nhiệt</field>
+        <field name="model_id" ref="model_smartsolar_dashboard"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_refresh_heatmap_cache()</field>
+        <field name="user_id" ref="base.user_root"/>
+        <field name="interval_number">10</field>
+        <field name="interval_type">minutes</field>
+    </record>
+</odoo>

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'Smart Solar',
-    'version': '19.0.3.1.1',
+    'version': '19.0.3.2.0',
     'category': 'Custom',
     'summary': 'Quan ly he thong nang luong mat troi',
     'description': """
@@ -21,6 +21,7 @@
     'data': [
         'security/bms_security.xml',
         'security/ir.model.access.csv',
+        'security/company_rules.xml',
         'views/mail_menu_views.xml',
         'views/smartsolar_system_views.xml',
         'views/smartsolar_battery_views.xml',

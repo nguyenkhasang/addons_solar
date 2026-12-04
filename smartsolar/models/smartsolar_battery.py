@@ -78,7 +78,6 @@ class SmartSolarBattery(models.Model):
             values['last_history_at'] = at
         self.write(values)
         self.env['bus.bus']._sendone(f'smartsolar.realtime.{self.system_id.id}', 'smartsolar_bms', self._snapshot())
-        self.env['bus.bus']._sendone('smartsolar.realtime.all', 'smartsolar_bms', self._snapshot())
         return True
 
     def _snapshot(self):

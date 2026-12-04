@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'Smart Solar Dashboard',
-    'version': '19.0.3.2.0',
+    'version': '19.0.3.3.0',
     'category': 'Custom',
     'summary': 'Dashboard tổng quan cho hệ thống Smart Solar',
     'description': """
@@ -24,6 +24,7 @@
         'security/ir.model.access.csv',
         'security/lifetime_rules.xml',
         'data/lifetime_cron.xml',
+        'data/heatmap_cron.xml',
         'views/dashboard_views.xml',
         'views/res_config_settings_views.xml',
     ],
@@ -34,6 +35,7 @@
             'smartsolar_dashboard/static/src/components/**/*.scss',
         ],
     },
+    'uninstall_hook': 'uninstall_heatmap_cache',
     'installable': True,
     'application': False,
     'auto_install': False,

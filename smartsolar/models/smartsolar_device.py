@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import logging
+from datetime import datetime, timezone
 
 from odoo import models, fields, api, _
 
@@ -30,6 +31,8 @@ class SmartSolarDevice(models.Model):
     is_online = fields.Boolean(string='Trang thai online', default=False)
     firmware_version = fields.Char(string='Phien ban firmware')
     last_sync_date = fields.Datetime(string='Lan dong bo cuoi')
+    last_received_at = fields.Datetime(string='Nhận dữ liệu lần cuối', readonly=True)
+    last_summarized_through = fields.Datetime(string='Dữ liệu tổng hợp đến', readonly=True)
     last_sync_status = fields.Selection([
         ('success', 'Thanh cong'),
         ('auth_failed', 'Loi xac thuc'),
@@ -166,9 +169,23 @@ class SmartSolarDevice(models.Model):
         if not api_data or target_type not in ('charge_power', 'grid_tie_inverter'):
             return False
         payload = self._build_realtime_payload(api_data, target_type)
-        for channel in (f'smartsolar.realtime.{self.system_id.id}', 'smartsolar.realtime.all'):
-            self.env['bus.bus']._sendone(channel, 'smartsolar_data', payload)
+        if raw_data.get('_sample_saved'):
+            payload['persisted_at'] = payload['label']
+        self.env['bus.bus']._sendone(f'smartsolar.realtime.{self.system_id.id}', 'smartsolar_data', payload)
         return True
+
+    def _update_receive_heartbeat(self, timestamp):
+        """Track accepted incoming data independently of raw storage."""
+        self.ensure_one()
+        received = datetime.fromtimestamp(timestamp, timezone.utc).replace(tzinfo=None)
+        if not self.last_received_at or received > self.last_received_at:
+            self.last_received_at = received
+
+    def _telemetry_is_online(self, now):
+        self.ensure_one()
+        if self.last_received_at:
+            return (now - self.last_received_at).total_seconds() <= 10
+        return self.is_online
 
     def _build_realtime_payload(self, api_data, device_type):
         """Xây dựng payload gọn để push lên bus.bus cho realtime chart."""
@@ -218,6 +235,7 @@ class SmartSolarDevice(models.Model):
 
     def action_sync_data(self):
         self.ensure_one()
+        self.check_access('write')
         result = self._sync_data_from_api()
 
         if result:

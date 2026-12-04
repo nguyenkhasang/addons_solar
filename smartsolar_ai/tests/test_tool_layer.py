@@ -155,6 +155,7 @@ class TestDomain(TransactionCase):
             _table = 'charge_power_summary'
 
         class FakeEnv:
+            su = True
             cr = FakeCursor()
 
             @staticmethod
@@ -189,6 +190,7 @@ class TestDomain(TransactionCase):
             _table = 'grid_tie_inverter_summary'
 
         class FakeEnv:
+            su = True
             cr = FakeCursor()
 
             @staticmethod
@@ -225,6 +227,7 @@ class TestDomain(TransactionCase):
             _table = 'charger_reading'
 
         class FakeEnv:
+            su = True
             cr = FakeCursor()
 
             @staticmethod

@@ -11,7 +11,7 @@
 
                 <!-- Nút "Lấy dữ liệu môi trường" cạnh nút Đồng bộ WebSocket -->
                 <xpath expr="//button[@name='action_sync_mqsolar_websocket']" position="after">
-                    <button name="action_fetch_environment" string="Lấy dữ liệu môi trường"
+                    <button name="action_fetch_environment" string="Lấy dữ liệu môi trường" groups="base.group_system"
                             type="object" class="btn-secondary"/>
                 </xpath>
 

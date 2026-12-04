@@ -45,6 +45,7 @@ def main():
                     return
                 lock_cr.commit()  # session lock survives; do not leave an idle transaction
                 sample_schedule = RawSampleSchedule()
+                last_heartbeat = {}
 
                 def check_lock():
                     try:
@@ -71,6 +72,7 @@ def main():
                     guid = str(data.get('deviceId') or '')
                     now = time.monotonic()
                     saved = False
+                    heartbeat_due = now - last_heartbeat.get(guid, float('-inf')) >= 5
                     with registry.cursor() as cr:
                         env = api.Environment(cr, SUPERUSER_ID, {})
                         device = env['smartsolar.device'].search([
@@ -89,10 +91,14 @@ def main():
                             except Exception as error:
                                 logger.warning('MQSolar raw sample system=%s rejected reason=%s',
                                                system_id, type(error).__name__)
-                        published = device._send_mqsolar_realtime(data)
+                        published = device._send_mqsolar_realtime(dict(data, _sample_saved=saved))
+                        if published and heartbeat_due:
+                            device._update_receive_heartbeat(data['_received_at'])
                     # Cursor commits before advancing the sample schedule.
                     if saved:
                         sample_schedule.committed(guid, now)
+                    if published and heartbeat_due:
+                        last_heartbeat[guid] = now
                     return published
 
                 try:

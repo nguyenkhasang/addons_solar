@@ -8,11 +8,10 @@ onboarding logic của Odoo, không vỡ khi nâng cấp.
 from __future__ import annotations
 
 import logging
-import threading
 
 from markupsafe import Markup
 
-from odoo import _, api, fields, models
+from odoo import _, fields, models
 from odoo.exceptions import AccessError
 from odoo.addons.mail.tools.discuss import Store
 
@@ -68,7 +67,8 @@ class DiscussChannel(models.Model):
     def _message_post_after_hook(self, message, msg_vals):
         result = super()._message_post_after_hook(message, msg_vals)
         try:
-            self._smartsolar_ai_maybe_reply(message)
+            with self.env.cr.savepoint():
+                self._smartsolar_ai_maybe_reply(message)
         except Exception as e:
             _logger.exception('SmartSolar AI reply failed: %s', e)
         return result
@@ -95,61 +95,35 @@ class DiscussChannel(models.Model):
         if message.message_type != 'comment':
             _logger.info('SmartSolar AI: bỏ qua message_type=%s', message.message_type)
             return
-        # Chỉ trả lời trong channel mà bot là thành viên.
+        # Replies can include data only the requester can view. Keep them in
+        # the requester's direct conversation with the bot.
         member_partners = self.channel_member_ids.partner_id
-        if bot_partner not in member_partners:
-            _logger.info('SmartSolar AI: bot(partner=%s) không phải thành viên channel %s (members=%s)',
-                         bot_partner.id, self.id, member_partners.ids)
+        if self.channel_type != 'chat' or member_partners != (self.env.user.partner_id | bot_partner):
             return
 
         question = self._smartsolar_html_to_text(message.body or '').strip()
-        # Ảnh đính kèm (nếu có) -> chuyển sang chế độ phân tích ảnh. Vì vậy KHÔNG
-        # return sớm khi thiếu text: user có thể chỉ gửi ảnh không kèm chữ.
-        images = self._smartsolar_extract_images(message)
-        if not question and not images:
+        has_images = any(attachment.mimetype and attachment.mimetype.startswith('image/')
+                         for attachment in message.attachment_ids)
+        if not question and not has_images:
             return
 
-        # Nạp ngữ cảnh hội thoại (các tin trước) để AI "nhớ" câu hỏi/đáp trước đó.
-        history = self._smartsolar_build_history(message, bot_partner)
-
-        # Post NGAY một bong bóng placeholder (commit cùng transaction của user ->
-        # hiện tức thì). Planner chạy ở THREAD NỀN và cập nhật dần chính bong bóng
-        # này. Lý do phải tách thread: bus của Odoo chỉ phát notification SAU khi
-        # transaction commit; nếu update nhiều lần trong cùng transaction đồng bộ,
-        # client chỉ thấy trạng thái cuối -> không có hiệu ứng "log dần". Mỗi bước
-        # trong thread nền là một commit riêng nên bus bắn ra được từng lần.
+        # Enqueue with the reply in the same transaction. The cron cannot see
+        # either one until the user's message has committed.
         placeholder = self.sudo().message_post(
             author_id=bot_partner.id,
             body=self._smartsolar_text_to_html('🤔 Đang phân tích...'),
             message_type='comment',
             subtype_xmlid='mail.mt_comment',
         )
-        _logger.info('SmartSolar AI: nhận %s (text="%s") -> chạy planner nền (msg=%s)',
-                     ('%d ảnh' % len(images)) if images else 'câu hỏi', question, placeholder.id)
-
-        # Gom dữ liệu NGUYÊN THỦY để truyền qua thread (KHÔNG truyền recordset/env
-        # vì cursor request sẽ đóng khi hook trả về).
-        params = {
-            'dbname': self.env.cr.dbname,
-            'uid': self.env.uid,
-            'context': dict(self.env.context),
+        self.env['smartsolar.ai.chat.job'].sudo().create({
+            'request_message_id': message.id,
+            'reply_message_id': placeholder.id,
             'channel_id': self.id,
-            'message_id': placeholder.id,
-            'bot_partner_id': bot_partner.id,
-            'question': question,
-            'images': images,
-            'history': history,
-        }
-        # Spawn thread SAU KHI transaction hiện tại commit. Nếu start ngay bây giờ,
-        # thread mở cursor riêng (transaction mới) có thể CHƯA thấy placeholder vừa
-        # post (nó chưa commit) -> browse ra rỗng, write hỏng. postcommit đảm bảo
-        # placeholder đã nằm trong DB trước khi thread nền chạy.
-        def _spawn():
-            threading.Thread(
-                target=_run_planner_async, args=(params,),
-                name='smartsolar-ai-planner', daemon=True).start()
-
-        self.env.cr.postcommit.add(_spawn)
+            'requester_id': self.env.uid,
+            'request_context': {key: self.env.context[key] for key in
+                                ('allowed_company_ids', 'lang', 'tz') if key in self.env.context},
+        })
+        self.env.ref('smartsolar_ai_chat.ir_cron_process_chat').sudo()._trigger()
 
     def _smartsolar_update_bot_message(self, message, text):
         """Ghi đè nội dung bong bóng bot rồi ĐẨY BUS NGAY để client cập nhật realtime.
@@ -158,13 +132,11 @@ class DiscussChannel(models.Model):
         Ta write thẳng body rồi tự phát Store('mail.record/insert') — cùng cơ chế mà
         UI Discuss dùng để re-render đúng bong bóng đó (không tạo tin mới).
 
-        QUAN TRỌNG: hàm này chạy trong THREAD NỀN với cursor riêng; commit sau khi
-        phát bus để flush postcommit -> notification tới client ngay cho từng bước.
+        Tác vụ nền commit sau mỗi cập nhật tiến độ để Discuss hiện ngay.
         """
         message.sudo().write({'body': self._smartsolar_text_to_html(text)})
         Store(bus_channel=message._bus_channel()).add(
             message, ['body', 'write_date']).bus_send()
-        self.env.cr.commit()
 
     def _smartsolar_build_history(self, current_message, bot_partner):
         """Dựng danh sách ngữ cảnh hội thoại cho LLM từ các tin TRƯỚC trong kênh.
@@ -266,54 +238,3 @@ class DiscussChannel(models.Model):
         """Chuyển câu trả lời text sang HTML an toàn (giữ xuống dòng)."""
         escaped = (text or '').replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
         return Markup(escaped.replace('\n', '<br/>'))
-
-
-def _run_planner_async(params):
-    """Chạy planner loop ở THREAD NỀN với cursor/registry riêng.
-
-    Vì sao là hàm module-level (không phải method): thread cần environment MỚI hoàn
-    toàn — cursor request của hook đã đóng khi hook trả về. Ta mở registry.cursor()
-    riêng, dựng env mới từ các tham số nguyên thủy trong `params`.
-
-    Mỗi lần callback on_progress được gọi -> _smartsolar_update_bot_message write +
-    phát bus + commit trên cursor riêng này -> client thấy từng bước realtime.
-    """
-    from odoo.modules.registry import Registry
-
-    dbname = params['dbname']
-    # Một số internal của Odoo đọc dbname từ thread hiện tại (vd để mở cursor).
-    threading.current_thread().dbname = dbname
-
-    # check_signaling(): đảm bảo dùng registry mới nhất (giống ir_cron worker nền).
-    registry = Registry(dbname).check_signaling()
-    try:
-        with registry.cursor() as cr:
-            env = api.Environment(cr, params['uid'], params['context'])
-            channel = env['discuss.channel'].browse(params['channel_id'])
-            message = env['mail.message'].browse(params['message_id'])
-            Agent = env['smartsolar.ai.agent']
-
-            def on_progress(text):
-                # Cập nhật dần chính bong bóng placeholder (write + bus + commit).
-                channel._smartsolar_update_bot_message(message, text)
-
-            question = params['question']
-            images = params['images']
-            history = params['history']
-            try:
-                if images:
-                    answer = Agent.analyze_images(
-                        question, images, history=history, on_progress=on_progress)
-                else:
-                    answer = Agent.chat(
-                        question, history=history, on_progress=on_progress)
-            except Exception as e:  # noqa: BLE001 - báo lỗi vào bong bóng, không để im lặng
-                _logger.exception('SmartSolar AI: planner nền lỗi: %s', e)
-                answer = 'Xin lỗi, đã có lỗi khi xử lý câu hỏi.\nChi tiết: %s' % e
-
-            # Ghi đè trạng thái CUỐI: chỉ còn câu trả lời (+ khối thống kê); các
-            # dòng log tiến trình bị thay thế hoàn toàn.
-            _logger.info('SmartSolar AI: trả lời nền (%d ký tự)', len(answer or ''))
-            channel._smartsolar_update_bot_message(message, answer)
-    except Exception as e:  # noqa: BLE001 - lỗi tầng cursor/registry
-        _logger.exception('SmartSolar AI: thread nền lỗi ở tầng cursor: %s', e)

@@ -1,0 +1,10 @@
+{
+  "name": "smartsolar-tests",
+  "private": true,
+  "scripts": {
+    "test": "node --test smartsolar_dashboard/tests/*.cjs"
+  },
+  "devDependencies": {
+    "jsdom": "26.1.0"
+  }
+}

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'Smart Solar Environment',
-    'version': '19.0.2.0.2',
+    'version': '19.0.2.1.0',
     'category': 'Custom',
     'summary': 'Thu thập dữ liệu môi trường (thời tiết) cho hệ thống Smart Solar',
     'description': """
@@ -21,6 +21,7 @@
     'depends': ['smartsolar'],
     'data': [
         'security/ir.model.access.csv',
+        'security/company_rules.xml',
         'views/smartsolar_environment_views.xml',
         'views/smartsolar_environment_summary_views.xml',
         'views/smartsolar_system_views.xml',

@@ -1,0 +1,51 @@
+name: SmartSolar tests
+
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: odoo
+          POSTGRES_PASSWORD: odoo
+          POSTGRES_DB: smartsolar_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U odoo -d smartsolar_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: odoo/odoo
+          ref: '19.0'
+          path: odoo-source
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+        env:
+          ODOO_PROJECT_DIR: ${{ github.workspace }}/odoo-source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libldap2-dev libsasl2-dev libpq-dev
+          python -m pip install -r odoo-source/requirements.txt websocket-client
+      - name: Run Odoo tests
+        run: |
+          python odoo-source/odoo-bin -c /dev/null --stop-after-init --test-enable \
+            --addons-path="odoo-source/addons,${GITHUB_WORKSPACE}" \
+            --db_host=127.0.0.1 --db_user=odoo --db_password=odoo \
+            -d smartsolar_test --http-interface=127.0.0.1 \
+            -i smartsolar,smartsolar_environment,smartsolar_dashboard,smartsolar_ai,smartsolar_ai_chat,web_responsive \
+            --test-tags /smartsolar,/smartsolar_environment,/smartsolar_dashboard,/smartsolar_ai,/smartsolar_ai_chat,/web_responsive

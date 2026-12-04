@@ -22,7 +22,8 @@ function fixture(systemId = 1) {
     const c = new context.SmartSolarDashboard();
     const initial = {metrics: [{today: 1, month: 10}], saved: 20, payable: 30};
     c.state = {systemId, timeRange: '6h', snapshotRefresh: 'original',
-        data: {kpi: {energy_widgets: initial, total_kwh: 100}, cutoff: '2026-10-29 01:00:00'}};
+        data: {systems: [{id: 1}, {id: 2}, {id: 3}],
+            kpi: {energy_widgets: initial, total_kwh: 100}, cutoff: '2026-10-29 01:00:00'}};
     c._dataGeneration = 1;
     c._appendRealtimePoint = () => {};
     c.notification = {add() {throw new Error('Unexpected notification');}};
@@ -101,6 +102,8 @@ async function test(name, run) {await run(); passed++; console.log('PASS ' + nam
         f.listeners.get('smartsolar_data')({system_id: 1, device_type: 'other'});
         assert.equal(f.timers.size, 0);
         const all = fixture(null); await all.c._startRealtime();
+        assert.deepEqual(Array.from(all.c._realtimeChannels), [
+            'smartsolar.realtime.1', 'smartsolar.realtime.2', 'smartsolar.realtime.3']);
         all.listeners.get('smartsolar_data')({system_id: 2, device_type: 'grid_tie_inverter'});
         all.listeners.get('smartsolar_data')({system_id: 3, device_type: 'charge_power'});
         await all.advance(5000); assert.equal(all.requests.length, 1);
