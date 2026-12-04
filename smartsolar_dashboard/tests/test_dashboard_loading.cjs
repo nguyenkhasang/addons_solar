@@ -8,6 +8,8 @@ Object.assign(w,{Component:w.owl.Component,useState:w.owl.useState,useRef:w.owl.
     onWillUnmount:w.owl.onWillUnmount,onMounted:w.owl.onMounted,onWillStart:w.owl.onWillStart,
     SystemOverview:class{},registry:{category:()=>({add(){}})},_t:x=>x});
 const calls=[],charts=[],listeners=new Map();
+let observeHistory;
+w.IntersectionObserver=class {constructor(callback){observeHistory=callback;}observe(){}disconnect(){}};
 w.rpc=(url,args)=>{
     calls.push({url,args});
     if(url.endsWith('/overview')) return Promise.resolve({kpi:{total_kwh:12},devices:[],bms:[],cutoff:'2026-10-15 01:00:00'});
@@ -43,6 +45,8 @@ for(const name of ['_loadData','_loadCharts','_refresh','_startRealtime','_stopR
     assert.equal(w.document.querySelector('#kpi').textContent,'12');
     assert.equal(parent.state.chartsLoading,true);assert.equal(charts.length,1);
     const historyCount=()=>calls.filter(c=>c.url.endsWith('/bms_history')).length;
+    assert.equal(historyCount(),0);
+    observeHistory([{isIntersecting:true}]);await tick();
     assert.equal(historyCount(),1);
     const snapshot=parent.state.snapshotRefresh;
     for(let i=0;i<10;i++){listeners.get('smartsolar_data')({system_id:1});await tick();}

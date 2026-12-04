@@ -126,21 +126,24 @@ class DashboardReaders(models.AbstractModel):
         cutoff = fields.Datetime.now()
         reader = self.with_context(smartsolar_dashboard_read_ledger=True,
                                    smartsolar_dashboard_end_at=cutoff)
+        settings = reader._get_settings()
+        devices = reader._dashboard_devices(system_id)
         return {
-            'kpi': reader._get_dashboard_overview(system_id, {}, cutoff),
+            'kpi': reader._get_dashboard_overview(system_id, {}, cutoff, settings, devices),
             'bms': self.env['smartsolar.battery'].get_snapshots(system_id),
-            'devices': self.get_device_status(system_id), 'systems': self.get_system_options(),
+            'devices': reader._format_device_status(devices, settings['temperature_alert']),
+            'systems': self.get_system_options(),
             'environment': self.get_environment(system_id),
             'cutoff': fields.Datetime.to_string(cutoff),
         }
 
     @api.model
-    def _get_dashboard_overview(self, system_id, daily_cache, end_at):
-        settings = self._get_settings()
+    def _get_dashboard_overview(self, system_id, daily_cache, end_at, settings=None, devices=None):
+        settings = self._get_settings() if settings is None else settings
         systems = self.env['smartsolar.system'].search(
             [('id', '=', int(system_id))] if system_id else [])
-        devices = self.env['smartsolar.device'].search([
-            ('system_id', '=', int(system_id))] if system_id else [])
+        if devices is None:
+            devices = self._dashboard_devices(system_id)
         online = len(devices.filtered('is_online'))
         power = self._get_current_total_power(system_id)
         capacity = sum(systems.mapped('capacity'))
@@ -173,13 +176,13 @@ class DashboardReaders(models.AbstractModel):
             if len(systems) != 1 or self._get_system_timezone(systems.id) != timezone_name:
                 return None
             system_id = systems.id
-        account = self.env['smartsolar.lifetime'].search([('system_id', '=', int(system_id))], limit=1)
-        if not account or not account.first_day:
-            return None
         cache = cache if cache is not None else {}
         result_key = ('ledger_range', system_id, timezone_name, start, end)
         if result_key in cache:
             return cache[result_key]
+        account = self.env['smartsolar.lifetime'].search([('system_id', '=', int(system_id))], limit=1)
+        if not account or not account.first_day:
+            return None
         local = _to_local(start, timezone_name).replace(hour=0, minute=0, second=0, microsecond=0)
         rows = self.env['smartsolar.lifetime.day'].search([
             ('lifetime_id', '=', account.id), ('day', '>=', local.date()),
@@ -289,6 +292,41 @@ class DashboardReaders(models.AbstractModel):
             series[metric] = {'values': values, 'max_val': max((v for row in values for v in row), default=1) or 1}
         return dict(days=days, hours=list(range(24)), series=series, **series['grid_out'])
 
+    def _read_distribution_power_rows(self, start, end, system_id=None):
+        cache = self.env.context.get('smartsolar_power_rows')
+        key = (start, end, system_id)
+        if cache is not None and key in cache:
+            return cache[key]
+        return super()._read_distribution_power_rows(start, end, system_id)
+
+    def _read_shared_inverter_power(self, start, end, system_id, device_ids):
+        """Serve both power readers from one scan, retaining their separate bounds."""
+        params = [start - timedelta(seconds=300), end + timedelta(seconds=300)]
+        scope = ''
+        scoped_id = int(system_id) if system_id else None
+        if system_id:
+            # Flow selects by device; the distribution selects by row system.
+            scope = ' AND (system_id = %s OR device_id = ANY(%s))'
+            params.extend([scoped_id, device_ids])
+        self.env.cr.execute(f"""
+            SELECT id, system_id, device_id, record_date, output_power, limiter_power
+              FROM grid_tie_inverter
+             WHERE record_date >= %s AND record_date <= %s AND device_id IS NOT NULL {scope}
+             ORDER BY device_id, record_date, id
+        """, params)
+        power_rows = {}
+        flow_rows = []
+        active = set(device_ids)
+        flow_start, flow_end = start - timedelta(seconds=10), end + timedelta(seconds=10)
+        for row_id, sid, device, at, output, grid in self.env.cr.fetchall():
+            if scoped_id is None or sid == scoped_id:
+                # Ascending ids let the latest row replace a duplicate timestamp.
+                power_rows[device, at] = (device, at, output, grid)
+            if device in active and flow_start <= at <= flow_end:
+                flow_rows.append((row_id, sid, device, at, output))
+        self.env.context['smartsolar_power_rows'][start, end, system_id] = list(power_rows.values())
+        return flow_rows
+
     @api.model
     def get_battery_flow_series(self, time_range='24h', system_id=None):
         if not self.env.context.get('smartsolar_dashboard_read_ledger'):
@@ -315,12 +353,17 @@ class DashboardReaders(models.AbstractModel):
             ids = devices.filtered(lambda d: d.device_type == kind).ids
             if not ids:
                 continue
-            self.env.cr.execute(f'''SELECT id,system_id,device_id,record_date,
-                {expressions},{bucket} FROM {table}
-                WHERE record_date>=%s AND record_date<=%s AND device_id=ANY(%s)
-                ORDER BY record_date,id''', [start-timedelta(seconds=10), end+timedelta(seconds=10), ids])
+            if kind == 'grid_tie_inverter' and self.env.context.get('smartsolar_power_rows') is not None:
+                samples = self._read_shared_inverter_power(start, end, system_id, ids)
+            else:
+                metrics = f'{expressions},{bucket}' if kind == 'charge_power' else expressions
+                self.env.cr.execute(f'''SELECT id,system_id,device_id,record_date,
+                    {metrics} FROM {table}
+                    WHERE record_date>=%s AND record_date<=%s AND device_id=ANY(%s)
+                    ORDER BY record_date,id''', [start-timedelta(seconds=10), end+timedelta(seconds=10), ids])
+                samples = self.env.cr.fetchall()
             points = defaultdict(dict)
-            for row in self.env.cr.fetchall():
+            for row in samples:
                 identifier, sid, device, at, *values = row
                 if kind == 'charge_power' and start <= at < end and device in systems[sid][kind]:
                     anchors[(sid, at)] = values[-1]
@@ -328,10 +371,10 @@ class DashboardReaders(models.AbstractModel):
                     continue
                 # Latest eligible id at duplicate timestamps, as DISTINCT ON
                 # in the SQL reader; eligibility is applied BEFORE deduplication.
-                points[device][at] = (identifier, values[:-1])
+                points[device][at] = (identifier, values[:-1] if kind == 'charge_power' else values)
             for device, values in points.items():
-                times = sorted(values)
-                lookup[device] = (times, values)
+                # Both reads are ordered by timestamp and id within each device.
+                lookup[device] = (list(values), values)
 
         def nearest(device, at):
             times, values = lookup.get(device, ([], {}))
@@ -350,11 +393,34 @@ class DashboardReaders(models.AbstractModel):
             return (values[stamp][1], gap) if stamp is not None and gap <= 10 else None
 
         def mean(values):
-            known = [float(value) for value in values if value is not None]
+            known = [value for value in values if value is not None]
             return sum(known)/len(known) if known else None
 
+        # The common one-MPPT/one-inverter case needs no per-sample lists
+        # or completeness reductions. Keep the same nearest-sample rule.
+        single_pairs = {
+            sid: (group['charge_power'][0], group['grid_tie_inverter'][0])
+            for sid, group in systems.items()
+            if len(group['charge_power']) == len(group['grid_tie_inverter']) == 1
+        }
         groups = defaultdict(list)
         for (sid, at), stamp in anchors.items():
+            pair = single_pairs.get(sid)
+            if pair:
+                charger = nearest(pair[0], at)
+                inverter = nearest(pair[1], at)
+                dc = float(charger[0][0]) if charger and charger[0][0] is not None else None
+                pv = float(charger[0][1]) if dc is not None and charger[0][1] is not None else None
+                net = (dc - float(inverter[0][0])
+                       if dc is not None and inverter and inverter[0][0] is not None else None)
+                current = net/float(charger[0][2]) if net is not None else None
+                if charger and inverter:
+                    skew = max(charger[1], inverter[1])
+                else:
+                    matched = charger or inverter
+                    skew = matched[1] if matched else None
+                groups[(stamp, sid)].append((pv, dc, net, current, skew))
+                continue
             chargers = [nearest(device, at) for device in systems[sid]['charge_power']]
             inverters = [nearest(device, at) for device in systems[sid]['grid_tie_inverter']]
             cp_ok = bool(chargers) and all(row and row[0][0] is not None for row in chargers)
@@ -369,7 +435,7 @@ class DashboardReaders(models.AbstractModel):
             groups[(stamp, sid)].append((pv, dc, net, current, skew))
         buckets = defaultdict(list)
         for (stamp, sid), points in groups.items():
-            buckets[stamp].append(([mean([p[i] for p in points]) for i in range(4)],
+            buckets[stamp].append(([mean(p[i] for p in points) for i in range(4)],
                 sum(p[2] is not None for p in points), len(points),
                 max((p[4] for p in points if p[4] is not None), default=None)))
         rows = []

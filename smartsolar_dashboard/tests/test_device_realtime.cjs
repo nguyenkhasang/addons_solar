@@ -162,6 +162,9 @@ test('rows sit below device health and above temperature with click preserved',(
 
     const requests=[];
     context.rpc=(url,args)=>new Promise(resolve=>requests.push({url,args,resolve}));
+    await c._loadEnergyChart();
+    assert.equal(requests.length,0);
+    c._energyChartActivated=true;
     const oldEnergy=c._loadEnergyChart();
     c.onEnergyRangeChange('1week');
     assert.equal(c.state.timeRange,'1h');

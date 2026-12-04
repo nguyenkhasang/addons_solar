@@ -6,7 +6,9 @@ const root=path.resolve(__dirname,'../..');
 const dom=new JSDOM('<main id="root"></main>',{runScripts:'outside-only',pretendToBeVisual:true});
 const w=dom.window;
 w.eval(fs.readFileSync(path.join(root,'../odoo-19.0/addons/web/static/lib/owl/owl.js'),'utf8'));
-Object.assign(w,{Component:w.owl.Component,useState:w.owl.useState,useRef:w.owl.useRef,useEffect:w.owl.useEffect,onWillUnmount:w.owl.onWillUnmount});
+Object.assign(w,{Component:w.owl.Component,useState:w.owl.useState,useRef:w.owl.useRef,useEffect:w.owl.useEffect,onMounted:w.owl.onMounted,onWillUnmount:w.owl.onWillUnmount});
+let observeHistory;
+w.IntersectionObserver=class {constructor(callback){observeHistory=callback;}observe(){}disconnect(){}};
 let calls=[],pending=[],charts=[];
 w.rpc=(url,args)=>{calls.push(args);return new Promise((resolve,reject)=>pending.push({resolve,reject}));};
 w.Chart=class {constructor(canvas,config){Object.assign(this,config);this.updated=0;charts.push(this);}update(mode){assert.equal(mode,'none');this.updated++;}destroy(){this.destroyed=true;}};
@@ -16,6 +18,8 @@ const history=[{id:1,name:'JK test',history_enabled:false,sample_step_seconds:30
 (async()=>{
  const app=new w.owl.App(w.BmsHistory,{props:{systemId:1,theme:'dark',refreshToken:null},templates:fs.readFileSync(root+'/smartsolar_dashboard/static/src/components/bms_history/bms_history.xml','utf8')});
  const card=await app.mount(w.document.getElementById('root'));await tick();
+ assert.equal(calls.length,0);
+ observeHistory([{isIntersecting:true}]);await tick();
  assert.equal(calls[0].time_range,'24h');pending.shift().resolve(history);await tick();
  assert.equal(w.document.querySelectorAll('button').length,5);
  assert.equal(charts[0].data.datasets.length,2);

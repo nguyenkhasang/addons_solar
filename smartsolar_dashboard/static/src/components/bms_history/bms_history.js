@@ -1,18 +1,30 @@
 /** @odoo-module **/
-import { Component, useState, useRef, useEffect, onWillUnmount } from "@odoo/owl";
+import { Component, useState, useRef, useEffect, onMounted, onWillUnmount } from "@odoo/owl";
 import { rpc } from "@web/core/network/rpc";
 
 export class BmsHistory extends Component {
     static template = "smartsolar.BmsHistory";
-    static props = ["systemId", "theme", "refreshToken", "autoRefresh?"];
+    static props = ["systemId", "theme", "refreshToken", "autoRefresh?", "chartReady?"];
     setup() {
         this.state = useState({ range: "24h", history: [], loading: true, loaded: false, error: false });
         this.ranges = [{key:"6h",label:"6 giờ"},{key:"12h",label:"12 giờ"},{key:"24h",label:"24 giờ"},{key:"1week",label:"7 ngày"},{key:"1month",label:"30 ngày"}];
         this.canvas = useRef("chart");
         this.requestId = 0;
+        onMounted(() => {
+            this.observer = new IntersectionObserver(([entry]) => {
+                if (entry.isIntersecting) this.activate();
+            }, { rootMargin: "240px 0px" });
+            this.observer.observe(this.canvas.el);
+        });
         useEffect(() => { this.load(); }, () => [this.props.systemId, this.props.refreshToken, this.state.range, this.props.autoRefresh]);
-        useEffect(() => { this.renderChart(); }, () => [this.state.history, this.props.theme]);
-        onWillUnmount(() => { clearTimeout(this.historyTimer); this.requestId++; this.destroyed = true; this.chart?.destroy(); });
+        useEffect(() => { this.renderChart(); }, () => [this.state.history, this.props.theme, this.props.chartReady]);
+        onWillUnmount(() => {
+            this.observer?.disconnect();
+            clearTimeout(this.historyTimer);
+            this.requestId++;
+            this.destroyed = true;
+            this.chart?.destroy();
+        });
     }
     get hasHistory() { return this.state.history.some(h => h.labels.length); }
     get historyDisabled() { return this.state.history.some(h => h.history_enabled === false); }
@@ -31,8 +43,23 @@ export class BmsHistory extends Component {
             };
         });
     }
-    changeRange(key) { this.state.range = key; }
+    activate() {
+        if (this.destroyed || this.activated) return;
+        this.activated = true;
+        this.observer?.disconnect();
+        this.load();
+    }
+    changeRange(key) {
+        if (this.state.range === key) {
+            this.activate();
+            return;
+        }
+        this.activated = true;
+        this.observer?.disconnect();
+        this.state.range = key;
+    }
     async load() {
+        if (!this.activated || this.destroyed) return;
         clearTimeout(this.historyTimer);
         const id = ++this.requestId;
         this.state.loading = true;
@@ -61,7 +88,7 @@ export class BmsHistory extends Component {
         this.historyTimer = setTimeout(() => this.load(), seconds * 1000);
     }
     renderChart() {
-        if (!this.canvas.el || typeof Chart === "undefined") return;
+        if (this.props.chartReady === false || !this.canvas.el || typeof Chart === "undefined") return;
         const history = this.state.history;
         const times = new Set(history.flatMap(h => h.labels));
         for (const h of history) {

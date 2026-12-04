@@ -147,6 +147,59 @@ class TestKpiOptimization(TransactionCase):
         self.assertEqual(len(result['labels']), 60)
         self.assertEqual(result['total_kwh'], [None]*60)
 
+    def test_24h_shared_inverter_samples_preserve_flow_and_distribution(self):
+        charger = self.env['smartsolar.device'].create({
+            'name': 'KPI MPPT', 'device_guid': 'KPI-OPT-MPPT',
+            'device_type': 'charge_power', 'system_id': self.system.id,
+        })
+        self.env['charge.power'].create([
+            {'device_guid': charger.device_guid, 'device_id': charger.id, 'system_id': self.system.id,
+             'record_date': self.start + timedelta(seconds=offset),
+             'bat_voltage': 50, 'bat_current': 12, 'pv_voltage': 30, 'pv_current': 25}
+            for offset in (1, 65, 89, 86395)
+        ])
+        for offset, power, counter in [
+            (-120, 100, (9, 2)), (-2, 200, (10, 2)),
+            (1, 50, (11, 2)), (1, 350, (11, 2)),
+            (60, 400, (1, 2)), (86402, 250, (2, 2)), (86490, 120, (3, 2)),
+        ]:
+            self.raw(offset, output=power, counter=counter)
+
+        options = dict(end_at=self.end, include_overview=False,
+                       include_energy_comparison=False, include_heatmap=False)
+        baseline = self.dashboard.with_context(smartsolar_share_power_rows=False)
+        original = baseline.get_dashboard_data('24h', self.system.id, **options)
+        shared = self.dashboard.get_dashboard_data('24h', self.system.id, **options)
+        self.assertEqual(shared['battery_flow'], original['battery_flow'])
+        self.assertEqual(shared['distribution'], original['distribution'])
+        self.assertGreater(sum(shared['battery_flow']['paired_count']), 0)
+        self.assertGreater(shared['distribution']['covered_seconds'], 0)
+
+    def test_raw_counter_pair_matches_independent_counters(self):
+        self.raw(-20, counter=(9, 4))
+        self.raw(-10, counter=(10, 99)).counter_validity = {
+            'limiter_total': True, 'energy_total': False,
+        }
+        self.raw(0, counter=(11, 6))
+        self.raw(60, counter=(0, 7)).counter_validity = {'energy_total': True}
+        self.raw(60, counter=(1, 0))
+        self.raw(120, counter=(3, 1))
+        self.raw(180, counter=(500, 500))
+        end = self.start + timedelta(seconds=180)
+
+        self.env.flush_all()
+        counters = self.dashboard._read_raw_counter_pair(self.start, end, self.system.id)
+        self.assertEqual(counters[:4], (4.0, 3, 4.0, 4))
+        self.assertFalse(counters[4])
+        for index, key in enumerate(('limiter_total', 'energy_total')):
+            self.assertEqual(counters[index*2:index*2+2], self.dashboard._raw_counter_delta(
+                key, self.start, end, self.system.id))
+
+        original = self.dashboard.with_context(smartsolar_combine_counters=False)
+        args = TIME_RANGE_CONFIG['1h'], self.start, end, self.system.id, '1h'
+        self.assertEqual(self.dashboard._energy_distribution_for_range(*args),
+                         original._energy_distribution_for_range(*args))
+
     def test_negative_or_unpaired_power_metadata_falls_back(self):
         raw = self.raw(0, output=-100) | self.raw(60)
         row = self.summary(raw)

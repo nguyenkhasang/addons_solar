@@ -83,6 +83,7 @@ export class SmartSolarDashboard extends Component {
         this.state = useState({
             loading: true,
             chartsLoading: true,
+            chartLibraryStatus: "loading",
             timeRange: "24h",
             energyRange: "1week",
             energyChartStatus: "",
@@ -134,24 +135,27 @@ export class SmartSolarDashboard extends Component {
         };
 
         onWillStart(async () => {
-            await Promise.all([loadBundle("web.chartjs_lib"), this._loadData()]);
+            this._chartLibraryPromise = loadBundle("web.chartjs_lib").then(() => true, () => false);
+            await this._loadData();
         });
 
         onMounted(() => {
-            this._renderAllCharts();
             this._loadCharts();
-            this._loadEnergyChart();
-            this._startEnergyChartRefresh();
+            this._loadChartLibrary();
             this._startAutoRefresh();
             this._applyTheme();
             this._startRealtime();
             this._deviceHealthTimer = setInterval(() => this._refreshDeviceHealth(), 250);
             this._observeHeatmap();
+            this._observeEnergyChart();
             this._heatmapTimer = setInterval(() => {
                 if (this.state.autoRefresh) this._loadHeatmap();
             }, HEATMAP_REFRESH_MS);
         });
-        onPatched(() => this._observeHeatmap());
+        onPatched(() => {
+            this._observeHeatmap();
+            this._observeEnergyChart();
+        });
 
         onWillUnmount(() => {
             this._disposed = true;
@@ -161,6 +165,7 @@ export class SmartSolarDashboard extends Component {
             clearInterval(this._heatmapTimer);
             this._heatmapObserver?.disconnect();
             this._heatmapResizeObserver?.disconnect();
+            this._energyChartObserver?.disconnect();
             this._stopRealtime();
             this._destroyCharts();
         });
@@ -173,6 +178,19 @@ export class SmartSolarDashboard extends Component {
     // ------------------------------------------------------------------
     // Data loading
     // ------------------------------------------------------------------
+    async _loadChartLibrary() {
+        const loaded = await this._chartLibraryPromise;
+        if (this._disposed) return;
+        this.state.chartLibraryStatus = loaded ? "ready" : "error";
+        if (!loaded) return;
+        if (this.state.timeRange === "realtime" && this._rtBuffer.labels.length) {
+            this._renderRealtimeFromBuffer();
+        } else if (!this.state.chartsLoading) {
+            this._renderAllCharts();
+        }
+        if (this.energyChartData) this._renderEnergyChart();
+    }
+
     async _loadData() {
         const generation = this._dataGeneration = (this._dataGeneration || 0) + 1;
         this.state.loading = true;
@@ -248,10 +266,26 @@ export class SmartSolarDashboard extends Component {
         if (await this._loadData() !== false) await this._loadCharts();
     }
 
+    _observeEnergyChart() {
+        const canvas = this.refs.energy?.el;
+        if (this._energyChartActivated || !canvas || canvas === this._energyChartCanvas) return;
+        this._energyChartCanvas = canvas;
+        this._energyChartObserver?.disconnect();
+        this._energyChartObserver = new IntersectionObserver(([entry]) => {
+            if (!entry.isIntersecting || this._disposed || canvas !== this._energyChartCanvas
+                || this._energyChartActivated) return;
+            this._energyChartActivated = true;
+            this._energyChartObserver.disconnect();
+            this._loadEnergyChart();
+            this._startEnergyChartRefresh();
+        }, { rootMargin: "240px 0px" });
+        this._energyChartObserver.observe(canvas);
+    }
+
     async _loadEnergyChart() {
         const range = this.state.energyRange;
         const systemId = this.state.systemId;
-        if (this._disposed || this._energyChartRequest) return;
+        if (this._disposed || !this._energyChartActivated || this._energyChartRequest) return;
         const token = {};
         this._energyChartRequest = token;
         if (!this.energyChartData) this.state.energyChartStatus = "Đang tải điện năng…";
@@ -276,7 +310,7 @@ export class SmartSolarDashboard extends Component {
         clearInterval(this._energyChartTimer);
         const seconds = this.state.energyRange === "realtime"
             ? 15 : (this.state.data?.kpi?.refresh_interval ?? 60);
-        if (this.state.autoRefresh && seconds > 0) {
+        if (this._energyChartActivated && this.state.autoRefresh && seconds > 0) {
             this._energyChartTimer = setInterval(() => this._loadEnergyChart(), seconds * 1000);
         }
     }
@@ -289,6 +323,8 @@ export class SmartSolarDashboard extends Component {
 
     onEnergyRangeChange(range) {
         if (range === this.state.energyRange) return;
+        this._energyChartActivated = true;
+        this._energyChartObserver?.disconnect();
         this.state.energyRange = range;
         this._resetEnergyChart();
         this._loadEnergyChart();
@@ -796,7 +832,7 @@ export class SmartSolarDashboard extends Component {
     }
 
     _renderAllCharts() {
-        if (!this.state.data) return;
+        if (!this.state.data || typeof Chart === "undefined") return;
         this._destroyCharts(true);
         this._renderChargePowerChart();
         this._renderGridTieChart();
@@ -807,6 +843,7 @@ export class SmartSolarDashboard extends Component {
     }
 
     _renderRealtimeFromBuffer() {
+        if (typeof Chart === "undefined") return;
         const buf = this._rtBuffer;
         const fmtLabels = buf.labels.map(this._fmtLabel.bind(this));
 
@@ -995,6 +1032,7 @@ export class SmartSolarDashboard extends Component {
     }
 
     _renderEnergyChart() {
+        if (typeof Chart === "undefined") return;
         const canvas = this.refs.energy.el;
         if (!canvas) return;
         const e = this.energyChartData;

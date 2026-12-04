@@ -185,7 +185,8 @@
             </div>
             <section class="ss_charts_section" t-if="hasData">
             <div class="ss_time_bar" t-if="hasData"><div class="ss_time_label">Khoảng biểu đồ công suất</div><div class="ss_time_buttons" role="group" aria-label="Khoảng biểu đồ công suất"><t t-foreach="timeRanges" t-as="r" t-key="r.key"><button class="ss_time_btn" t-att-class="{ active: state.timeRange === r.key, 'ss_live_btn': r.key === 'realtime' }" t-att-aria-pressed="state.timeRange === r.key ? 'true' : 'false'" t-on-click="() => this.onTimeRangeChange(r.key)"><t t-esc="r.label"/></button></t></div><div class="ss_time_meta"><span class="ss_chart_period"><t t-esc="currentRangeLabel"/></span><span class="ss_chart_update" role="status"><t t-esc="chartUpdateLabel"/></span><span><i class="fa fa-clock-o"/> Cập nhật: <t t-esc="refreshLabel"/></span></div></div>
-            <div class="ss_chart_sub" role="status" t-if="hasData and state.chartsLoading">Đang tải biểu đồ…</div>
+            <div class="ss_chart_sub" role="status" t-if="state.chartLibraryStatus === 'error'">Không tải được thư viện biểu đồ.</div>
+            <div class="ss_chart_sub" role="status" t-elif="state.chartsLoading or state.chartLibraryStatus === 'loading'">Đang tải biểu đồ…</div>
             <div class="ss_charts_grid" t-if="hasData">
                 <div class="ss_chart_card ss_col_8 ss_chart_primary"><div class="ss_chart_header"><div><div class="ss_chart_title"><i class="fa fa-plug"/> Công suất tải và nguồn điện</div><div class="ss_chart_sub">Tổng tải = inverter cấp tải + lấy lưới</div></div></div><div class="ss_chart_body ss_chart_body_large"><canvas t-ref="gridTieChart"/></div></div>
                 <div class="ss_chart_card ss_col_4"><div class="ss_chart_header"><div><div class="ss_chart_title"><i class="fa fa-pie-chart"/> Phân bổ điện cấp tải</div><div class="ss_chart_sub"><t t-esc="distributionSubtitle"/></div></div></div><div class="ss_chart_body ss_chart_body_donut"><canvas t-ref="distributionChart"/></div></div>
@@ -211,7 +212,7 @@
                 </div>
                 <div class="ss_chart_card ss_col_6"><div class="ss_chart_header"><div><div class="ss_chart_title"><i class="fa fa-thermometer-three-quarters"/> Nhiệt độ thiết bị</div><div class="ss_chart_sub">Cảnh báo khi vượt ngưỡng</div></div></div><div class="ss_chart_body"><canvas t-ref="temperatureChart"/></div></div>
                 <div class="ss_chart_card ss_col_6"><div class="ss_chart_header"><div><div class="ss_chart_title"><i class="fa fa-sun-o"/> Tỷ lệ đầu ra MPPT / PV</div><div class="ss_chart_sub">So sánh số liệu PV và đầu ra MPPT; không phải công suất sạc ròng</div></div></div><div class="ss_chart_body"><canvas t-ref="pvEfficiencyChart"/></div></div>
-                <BmsHistory systemId="state.systemId" theme="state.theme" refreshToken="state.snapshotRefresh" autoRefresh="state.autoRefresh"/>
+                <BmsHistory systemId="state.systemId" theme="state.theme" refreshToken="state.snapshotRefresh" autoRefresh="state.autoRefresh" chartReady="state.chartLibraryStatus === 'ready'"/>
 
                 <!-- Heatmap 24h x 30 ngày -->
                 <div class="ss_chart_card ss_col_12">

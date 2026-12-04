@@ -564,19 +564,36 @@ class SmartSolarDashboard(models.AbstractModel):
         if not devices:
             return {'time': None, 'power_w': None}
         tz = self._get_safe_timezone(system_id)
-        self.env.cr.execute(f"""
+        samples_sql = f"""
             WITH bounds AS (
                 SELECT timezone('UTC', timezone('{tz}',
                            date_trunc('day', timezone('{tz}', NOW())))) AS start_at,
                        NOW() AT TIME ZONE 'UTC' AS end_at
+            ), samples AS (
+                SELECT r.id, r.device_id, r.record_date, {expression} AS watts
+                  FROM {table} r CROSS JOIN bounds b
+                 WHERE r.device_id = ANY(%s)
+                   AND r.record_date >= b.start_at AND r.record_date <= b.end_at
             )
-            SELECT r.device_id, r.record_date, {expression} AS watts
-              FROM {table} r CROSS JOIN bounds b
-             WHERE r.device_id = ANY(%s)
-               AND r.record_date >= b.start_at AND r.record_date <= b.end_at
-             ORDER BY r.record_date, r.id
-        """, [devices])
-        at, watts = self._peak_from_observations(self.env.cr.fetchall(), len(devices))
+        """
+        if len(devices) == 1:
+            # Deduplicate before testing for NULL: the latest id supersedes
+            # earlier observations even when its measurement is missing.
+            self.env.cr.execute(samples_sql + """
+                SELECT record_date, watts
+                  FROM (
+                    SELECT DISTINCT ON (record_date) record_date, watts
+                      FROM samples ORDER BY record_date, id DESC
+                  ) latest
+                 WHERE watts IS NOT NULL
+                 ORDER BY watts DESC, record_date LIMIT 1
+            """, [devices])
+            at, watts = self.env.cr.fetchone() or (None, None)
+        else:
+            self.env.cr.execute(samples_sql + """
+                SELECT device_id, record_date, watts FROM samples ORDER BY record_date, id
+            """, [devices])
+            at, watts = self._peak_from_observations(self.env.cr.fetchall(), len(devices))
         return {
             'time': _to_local(at, self._get_system_timezone(system_id)).strftime('%H:%M:%S') if at else None,
             'power_w': round(float(watts), 0) if watts is not None else None,
@@ -1666,12 +1683,20 @@ class SmartSolarDashboard(models.AbstractModel):
 
     def _energy_distribution_for_range(self, cfg, date_from, date_to, system_id, time_range):
         self.env.flush_all()
+        raw = cfg['delta'] <= TIME_RANGE_CONFIG['1month']['delta']
+        combined = (raw and (date_to - date_from).total_seconds() <= 86400
+                    and self.env.context.get('smartsolar_combine_counters', True))
+        stalled = False
         # Raw is exact and still retained for all standard ranges through 1 month.
-        if cfg['delta'] <= TIME_RANGE_CONFIG['1month']['delta']:
-            inverter, inverter_count = self._raw_counter_delta(
-                'limiter_total', date_from, date_to, system_id)
-            grid, grid_count = self._raw_counter_delta(
-                'energy_total', date_from, date_to, system_id)
+        if raw:
+            if combined:
+                inverter, inverter_count, grid, grid_count, stalled = self._read_raw_counter_pair(
+                    date_from, date_to, system_id)
+            else:
+                inverter, inverter_count = self._raw_counter_delta(
+                    'limiter_total', date_from, date_to, system_id)
+                grid, grid_count = self._raw_counter_delta(
+                    'energy_total', date_from, date_to, system_id)
             source = 'raw'
         else:
             params = [date_from, date_to, 'day']
@@ -1709,21 +1734,25 @@ class SmartSolarDashboard(models.AbstractModel):
         estimate = self._distribution_power_estimate(date_from, date_to, system_id)
         trusted = bool(inverter_count and grid_count)
         reason = None
-        if cfg['delta'] <= TIME_RANGE_CONFIG['1month']['delta']:
-            filters, params = '', [date_from, date_to]
-            if system_id:
-                filters = ' AND system_id = %s'
-                params.append(int(system_id))
-            self.env.cr.execute("""
-                SELECT device_id, MIN(limiter_total),MAX(limiter_total),MIN(energy_total),MAX(energy_total),
-                       MAX(ABS(output_power)),MAX(ABS(limiter_power))
-                  FROM grid_tie_inverter WHERE record_date >= %s AND record_date < %s
-                  {filters} GROUP BY device_id
-            """.format(filters=filters), params)
-            for row in self.env.cr.fetchall():
-                if (row[1] == row[2] and (row[5] or 0) > 1) or (row[3] == row[4] and (row[6] or 0) > 1):
-                    trusted = False
-                    reason = 'Công-tơ thiếu hoặc không thay đổi khi nhánh công suất có điện.'
+        if raw:
+            if not combined:
+                filters, params = '', [date_from, date_to]
+                if system_id:
+                    filters = ' AND system_id = %s'
+                    params.append(int(system_id))
+                self.env.cr.execute("""
+                    SELECT device_id, MIN(limiter_total),MAX(limiter_total),MIN(energy_total),MAX(energy_total),
+                           MAX(ABS(output_power)),MAX(ABS(limiter_power))
+                      FROM grid_tie_inverter WHERE record_date >= %s AND record_date < %s
+                      {filters} GROUP BY device_id
+                """.format(filters=filters), params)
+                stalled = any(
+                    (row[1] == row[2] and (row[5] or 0) > 1) or
+                    (row[3] == row[4] and (row[6] or 0) > 1)
+                    for row in self.env.cr.fetchall())
+            if stalled:
+                trusted = False
+                reason = 'Công-tơ thiếu hoặc không thay đổi khi nhánh công suất có điện.'
             # Detect wrong branch mapping/scale when power covers most of the
             # requested window. Do not compare partial-power coverage to a full counter.
             if trusted and estimate['coverage_pct'] >= 80:
@@ -1763,9 +1792,8 @@ class SmartSolarDashboard(models.AbstractModel):
             'time_range': time_range,
         }
 
-    def _distribution_power_estimate(self, start, end, system_id=None):
-        """Integrate both AC branches on the same valid segments; max gap 300 s."""
-        from math import isfinite
+    def _read_distribution_power_rows(self, start, end, system_id=None):
+        """Return latest power samples per device and timestamp, with edge samples."""
         filters, params = '', [start-timedelta(seconds=300),end+timedelta(seconds=300)]
         if system_id:
             filters = ' AND system_id = %s'
@@ -1775,8 +1803,13 @@ class SmartSolarDashboard(models.AbstractModel):
               FROM grid_tie_inverter WHERE record_date >= %s AND record_date <= %s
                AND device_id IS NOT NULL {filters} ORDER BY device_id,record_date,id DESC
         """.format(filters=filters),params)
+        return self.env.cr.fetchall()
+
+    def _distribution_power_estimate(self, start, end, system_id=None):
+        """Integrate both AC branches on the same valid segments; max gap 300 s."""
+        from math import isfinite
         raw = defaultdict(list)
-        for dev,at,output,grid in self.env.cr.fetchall():
+        for dev,at,output,grid in self._read_distribution_power_rows(start, end, system_id):
             raw[dev].append((at,output,grid))
         retained = defaultdict(list)
         if (end-start).total_seconds() > 31*86400:
@@ -1803,10 +1836,12 @@ class SmartSolarDashboard(models.AbstractModel):
                     continue
                 lo,hi=max(left,before[0]),min(right,after[0]);span=(hi-lo).total_seconds()
                 if span <= 0:continue
+                start_offset = (lo-before[0]).total_seconds()
+                end_offset = (hi-before[0]).total_seconds()
                 for branch in (0,1):
                     old,new=float(before[branch+1]),float(after[branch+1])
-                    p0=old+(new-old)*(lo-before[0]).total_seconds()/dt
-                    p1=old+(new-old)*(hi-before[0]).total_seconds()/dt
+                    p0=old+(new-old)*start_offset/dt
+                    p1=old+(new-old)*end_offset/dt
                     energy[branch]+=max(0,(p0+p1)/2)*span/3600000
                 seconds+=span
             return energy,seconds
@@ -1830,6 +1865,71 @@ class SmartSolarDashboard(models.AbstractModel):
                 'available':bool(covered), 'source':'+'.join(sorted(sources)) or None,
                 'coverage_pct':round(covered/duration*100,2) if duration else 0,
                 'covered_seconds':covered, 'max_gap_seconds':300}
+
+    def _read_raw_counter_pair(self, start, end, system_id=None):
+        """Read the window once; seed and order each valid counter independently."""
+        scope = ' AND system_id = %s' if system_id else ''
+        params = [start, end] + ([int(system_id)] if system_id else [])
+        seeds = []
+        for branch, field in enumerate(('limiter_total', 'energy_total')):
+            seeds.append(f"""
+                SELECT p.id, d.device_id, p.record_date, {branch}, p.value
+                  FROM active d
+                  JOIN LATERAL (
+                    SELECT id, record_date, {field} AS value FROM grid_tie_inverter
+                     WHERE device_id = d.device_id AND record_date < %s AND {field} >= 0
+                       AND (counter_validity->>'{field}') IS DISTINCT FROM 'false'
+                       AND ({field} <> 0 OR counter_validity->>'{field}' = 'true')
+                     ORDER BY record_date DESC, id DESC LIMIT 1
+                  ) p ON TRUE
+                 WHERE d.branch = {branch}
+            """)
+        self.env.cr.execute(f"""
+            WITH samples AS MATERIALIZED (
+                SELECT id, device_id, record_date, limiter_total, energy_total,
+                       counter_validity->>'limiter_total' AS limiter_valid,
+                       counter_validity->>'energy_total' AS energy_valid, output_power, limiter_power
+                  FROM grid_tie_inverter
+                 WHERE record_date >= %s AND record_date < %s {scope}
+            ), valid AS MATERIALIZED (
+                SELECT id, device_id, record_date, c.branch, c.value
+                  FROM samples
+                  CROSS JOIN LATERAL (VALUES (0, limiter_total, limiter_valid),
+                                             (1, energy_total, energy_valid)) c(branch, value, validity)
+                 WHERE device_id IS NOT NULL AND c.value >= 0
+                   AND c.validity IS DISTINCT FROM 'false'
+                   AND (c.value <> 0 OR c.validity = 'true')
+            ), active AS (
+                SELECT DISTINCT device_id, branch FROM valid
+            ), ordered AS (
+                SELECT record_date, branch, value,
+                       LAG(value) OVER (PARTITION BY device_id, branch ORDER BY record_date, id) AS previous
+                  FROM (SELECT * FROM valid UNION ALL {' UNION ALL '.join(seeds)}) stream
+            ), totals AS (
+                SELECT branch, SUM(CASE WHEN previous IS NULL THEN 0
+                                        WHEN value >= previous THEN value - previous
+                                        ELSE value END) AS energy, COUNT(*) AS samples
+                  FROM ordered WHERE record_date >= %s GROUP BY branch
+            ), quality AS (
+                SELECT COALESCE(BOOL_OR(
+                    ((limiter_min = limiter_max OR (limiter_min IS NULL AND limiter_max IS NULL))
+                        AND output_max > 1)
+                    OR ((energy_min = energy_max OR (energy_min IS NULL AND energy_max IS NULL))
+                        AND grid_max > 1)
+                ), FALSE) AS stalled
+                FROM (
+                    SELECT MIN(limiter_total) AS limiter_min, MAX(limiter_total) AS limiter_max,
+                           MIN(energy_total) AS energy_min, MAX(energy_total) AS energy_max,
+                           MAX(ABS(output_power)) AS output_max, MAX(ABS(limiter_power)) AS grid_max
+                      FROM samples GROUP BY device_id
+                ) per_device
+            )
+            SELECT COALESCE(a.energy, 0), COALESCE(a.samples, 0),
+                   COALESCE(b.energy, 0), COALESCE(b.samples, 0), quality.stalled
+              FROM quality LEFT JOIN totals a ON a.branch = 0 LEFT JOIN totals b ON b.branch = 1
+        """, params + [start, start, start])
+        inverter, inverter_count, grid, grid_count, stalled = self.env.cr.fetchone()
+        return float(inverter), inverter_count, float(grid), grid_count, stalled
 
     def _raw_counter_delta(self, field, date_from, date_to, system_id=None):
         """Sum ordered counter increments per device and tolerate counter resets."""
@@ -1897,30 +1997,37 @@ class SmartSolarDashboard(models.AbstractModel):
     # ------------------------------------------------------------------
     @api.model
     def get_device_status(self, system_id=None):
+        return self._format_device_status(
+            self._dashboard_devices(system_id), self._get_settings()['temperature_alert'])
+
+    def _dashboard_devices(self, system_id=None):
         domain = [('active', '=', True)]
         if system_id:
             domain.append(('system_id', '=', int(system_id)))
-        devices = self.env['smartsolar.device'].search(domain)
-        settings = self._get_settings()
+        return self.env['smartsolar.device'].search(domain)
+
+    def _format_device_status(self, devices, temperature_alert):
         result = []
         for dev in devices:
             latest_temp = 0.0
             latest_power = 0.0
             if dev.device_type == 'grid_tie_inverter':
-                rec = self.env['grid.tie.inverter'].search(
-                    [('device_id', '=', dev.id)], limit=1, order='record_date desc')
+                rec = self.env['grid.tie.inverter'].search_fetch(
+                    [('device_id', '=', dev.id)], ['temperature', 'output_power'],
+                    limit=1, order='record_date desc')
                 if rec:
                     latest_temp = rec.temperature
                     latest_power = rec.output_power
             elif dev.device_type == 'charge_power':
-                rec = self.env['charge.power'].search(
-                    [('device_id', '=', dev.id)], limit=1, order='record_date desc')
+                rec = self.env['charge.power'].search_fetch(
+                    [('device_id', '=', dev.id)], ['temperature', 'pv_voltage', 'pv_current'],
+                    limit=1, order='record_date desc')
                 if rec:
                     latest_temp = rec.temperature
                     latest_power = rec.pv_voltage * rec.pv_current
             status = 'offline'
             if dev.is_online:
-                status = 'warning' if latest_temp >= settings['temperature_alert'] else 'online'
+                status = 'warning' if latest_temp >= temperature_alert else 'online'
 
             # Tính thời gian offline (phút)
             offline_minutes = None
@@ -2011,7 +2118,9 @@ class SmartSolarDashboard(models.AbstractModel):
                            include_energy_comparison=True, include_heatmap=True):
         daily_cache, end_at = {}, fields.Datetime.to_datetime(end_at) if end_at else fields.Datetime.now()
         self = self.with_context(smartsolar_dashboard_end_at=end_at,
-            smartsolar_chart_rows={} if self.env.context.get('smartsolar_share_chart_reads', True) else None)
+            smartsolar_chart_rows={} if self.env.context.get('smartsolar_share_chart_reads', True) else None,
+            smartsolar_power_rows={} if time_range == '24h'
+            and self.env.context.get('smartsolar_share_power_rows', True) else None)
         reader = self.with_context(smartsolar_dashboard_read_ledger=True)
         balance = reader.get_battery_flow_series(time_range, system_id)
         result = {
