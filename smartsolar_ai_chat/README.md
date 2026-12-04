@@ -1,14 +1,14 @@
 # Smart Solar AI Chat
 
 Module Odoo 19 đưa trợ lý SmartSolar AI vào Discuss. Khi người dùng nhắn trong
-kênh có bot, planner gọi LLM, thực thi các tool của `smartsolar_ai`, rồi tổng hợp
+hội thoại trực tiếp với bot, tác vụ nền gọi LLM, thực thi các tool của `smartsolar_ai`, rồi tổng hợp
 JSON thành câu trả lời tiếng Việt. Tin nhắn placeholder được cập nhật theo thời
 gian thực trong lúc planner chạy nền.
 
 ## Luồng xử lý
 
 ```text
-Discuss → SmartSolar AI Agent → Provider (Codex CLI/Ollama/OpenAI-compatible)
+Discuss → hàng đợi Odoo → SmartSolar AI Agent → Provider
         → ToolRegistry → Service → Repository → PostgreSQL
         ← JSON có trạng thái availability ←─────────────────────┘
 ```
@@ -20,7 +20,7 @@ Module hỗ trợ:
 - Cập nhật tiến trình vào cùng một bong bóng chat.
 - Thống kê token/tốc độ cho provider có cung cấp usage.
 - Phân tích tối đa 4 ảnh, mỗi ảnh khoảng 5 MB, nếu model hỗ trợ vision.
-- Chạy nền bằng cursor/transaction riêng sau khi tin nhắn người dùng đã commit.
+- Tạo tác vụ và tin nhắn chờ trong cùng giao dịch với tin người dùng. Cron xử lý lần lượt theo quyền người hỏi và ghi tiến độ lên chính tin nhắn chờ.
 
 ## Provider
 
@@ -38,6 +38,8 @@ Model được chọn phải hỗ trợ tool/function calling; model chỉ sinh 
 agent dừng an toàn đối với câu hỏi cần dữ liệu vận hành.
 
 ## Cài đặt
+
+Bot trả lời trong hội thoại trực tiếp giữa người hỏi và SmartSolar AI. Odoo cần bật worker tác vụ định kỳ. Cấu hình `limit_time_real_cron` đủ cho tổng thời gian gọi nhà cung cấp của một lượt phân tích, nhất là khi dùng mô hình local. Các lượt dang dở khi tiến trình dừng sẽ được báo lỗi ở lần xử lý kế tiếp. Tin nhắn còn chờ vẫn nằm trong hàng đợi.
 
 `smartsolar_ai_chat` phụ thuộc `smartsolar_ai` và module Odoo `mail`:
 
@@ -125,7 +127,7 @@ không bịa số và xử lý dữ liệu thiếu luôn được giữ lại.
 
 ## Cách sử dụng trong Discuss
 
-1. Mở Discuss và tạo hội thoại/kênh có thành viên **SmartSolar AI**.
+1. Mở Discuss và bắt đầu hội thoại trực tiếp với **SmartSolar AI**.
 2. Hỏi một câu cần dữ liệu, ví dụ: `Công suất hiện tại bao nhiêu?`.
 3. Bot tạo trạng thái “Đang phân tích”, gọi tool và cập nhật câu trả lời cuối.
 
@@ -156,7 +158,7 @@ metric tức thời; không đánh tráo dự báo công suất thành dự báo
 ```bash
 odoo-bin -d <test_database> --test-enable --stop-after-init \
   -i smartsolar_ai,smartsolar_ai_chat \
-  --test-tags smartsolar_ai_chat
+  --test-tags /smartsolar_ai_chat
 ```
 
 Regression tests bao phủ parser tool-call fallback, option Ollama, prompt an toàn,
@@ -181,7 +183,7 @@ và token. AI vẫn không được sinh SQL, thay đổi hệ thống hoặc b�
 ## Xử lý sự cố
 
 - **Bot không xuất hiện:** kiểm tra module đã upgrade và user `SmartSolar AI` đang active.
-- **Bot không trả lời:** kiểm tra log Odoo, provider/base URL và khả năng tool calling của model.
+- **Tin nhắn đứng ở “Đang phân tích…”:** kiểm tra worker cron, tác vụ `SmartSolar AI: xử lý hàng đợi Discuss`, log Odoo và kết nối tới nhà cung cấp LLM.
 - **Ollama timeout:** thử giảm history/context hoặc kiểm tra tài nguyên RAM/VRAM.
 - **Model trả “chưa gọi được tool”:** model không sinh tool-call hợp lệ; đổi model
   có native tool calling hoặc kiểm tra schema/endpoint provider.
@@ -328,7 +330,7 @@ Bản cuối giảm khoảng 62% so với bản đủ nhóm hai lượt và 37% 
 thông tin ban đầu. Token dao động, dữ liệu hôm nay cập nhật theo thời gian;
 không phải benchmark giá tiền cố định. 110 kiểm thử AI đạt. Báo cáo cơ bản
 không thay thế chẩn đoán sâu với xu hướng, so sánh cùng giờ và thời tiết.
-Provider Odoo đang chọn Ollama; lần thử này timeout, không đổi provider/model.
+Tại thời điểm kiểm tra ngày 03/10/2026, Odoo dùng Ollama. Lượt thử đó hết thời gian chờ.
 
 
 ### Bộ thử 29 câu thường gặp (04/10/2026)

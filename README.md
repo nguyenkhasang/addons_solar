@@ -5,9 +5,9 @@ thời cung cấp Tool Layer và trợ lý AI trong Discuss. LLM không truy c�
 database và không tự sinh SQL: mọi số liệu phải đi qua các tool có schema rõ ràng.
 
 ```text
-Thiết bị/MQSolar → WebSocket → Odoo/PostgreSQL → Dashboard
-                                      └────────→ AI Tool Layer → LLM → Discuss
-Open-Meteo ────────────────────────────┘
+MQSolar → listener WebSocket ─┐
+JK BMS  → collector BLE ──────┼→ Odoo/PostgreSQL → Dashboard
+Open-Meteo → cron ────────────┘                 → AI Tool Layer → LLM → Discuss
 ```
 
 ## Các module
@@ -17,8 +17,8 @@ Open-Meteo ───────────────────────
 | `smartsolar` | Model hệ thống/thiết bị, dữ liệu MPPT và GTI, WebSocket, summary và cron dọn dữ liệu | `websocket-client` |
 | `smartsolar_environment` | Thu thập và tổng hợp dữ liệu thời tiết từ Open-Meteo | `requests` |
 | `smartsolar_dashboard` | Dashboard Owl, KPI, biểu đồ và trạng thái realtime qua `bus.bus` | `smartsolar` |
-| `smartsolar_ai` | 9 tool analytics dùng chung qua Python, REST, OpenAI function calling và MCP | `smartsolar` |
-| `smartsolar_ai_chat` | Planner loop và bot SmartSolar AI trong Discuss | `requests`, `smartsolar_ai`, `mail` |
+| `smartsolar_ai` | 13 công cụ phân tích dùng chung qua Python, REST, OpenAI function calling và MCP | `smartsolar` |
+| `smartsolar_ai_chat` | Hàng đợi tác vụ và trợ lý SmartSolar AI trong hội thoại trực tiếp trên Discuss | `requests`, `smartsolar_ai`, `mail` |
 
 `web_responsive` là addon giao diện độc lập được đặt cùng repo.
 
@@ -34,14 +34,14 @@ pip install websocket-client requests
 
 ## Cài đặt và nâng cấp
 
-Thêm thư mục repo vào `addons_path`, sau đó chạy:
+Thêm thư mục repo vào `addons_path`. Dùng cùng file cấu hình và môi trường Python của dịch vụ Odoo khi cài hoặc nâng cấp module.
 
 ```bash
 odoo-bin -d <database> --stop-after-init \
   -i smartsolar,smartsolar_environment,smartsolar_dashboard,smartsolar_ai,smartsolar_ai_chat
 ```
 
-Nâng cấp sau khi pull code mới:
+Khi có thay đổi model, quyền, dữ liệu XML hoặc tài sản giao diện, nâng cấp các module đã cài bằng lệnh sau. Xem [trình tự dừng và khởi động lại dịch vụ](ODOO_SERVICE.md#nâng-cấp-addon).
 
 ```bash
 odoo-bin -d <database> --stop-after-init \
@@ -49,6 +49,10 @@ odoo-bin -d <database> --stop-after-init \
 ```
 
 Tên executable có thể là `odoo` thay cho `odoo-bin`, tùy cách cài đặt.
+
+Sau khi nâng cấp, khởi động lại Odoo, collector MQSolar và collector BMS, rồi tải lại dashboard để dùng kênh realtime theo từng hệ thống. Người dùng nội bộ xem dữ liệu của công ty được phép. Quyền cấu hình thiết bị thuộc quản trị viên Odoo. Tài khoản dịch vụ BMS giữ nhóm collector chuyên biệt.
+
+Heatmap dùng mẫu thô trước lần chạy đầu của tác vụ tạo dữ liệu theo giờ. SmartSolar AI cần worker tác vụ định kỳ của Odoo để xử lý hàng đợi Discuss.
 
 ## Cấu hình AI local 20B
 
@@ -90,8 +94,15 @@ module. Hãy kiểm tra lại trường **Model** sau khi upgrade.
 
 ```bash
 odoo-bin -d <test_database> --test-enable --stop-after-init \
-  -i smartsolar_ai,smartsolar_ai_chat \
-  --test-tags smartsolar_ai,smartsolar_ai_chat
+  -i smartsolar,smartsolar_environment,smartsolar_dashboard,smartsolar_ai,smartsolar_ai_chat,web_responsive \
+  --test-tags /smartsolar,/smartsolar_environment,/smartsolar_dashboard,/smartsolar_ai,/smartsolar_ai_chat,/web_responsive
+```
+
+Chạy test giao diện với Node.js 22 và đường dẫn đến mã nguồn Odoo 19:
+
+```bash
+npm ci
+ODOO_PROJECT_DIR=/path/to/odoo npm test
 ```
 
 ## Tài liệu
@@ -99,9 +110,11 @@ odoo-bin -d <test_database> --test-enable --stop-after-init \
 - [Kiến trúc toàn hệ thống](ARCHITECTURE.md)
 - [AI Tool Layer](smartsolar_ai/README.md)
 - [AI Chat trong Discuss](smartsolar_ai_chat/README.md)
+- [Dashboard và cách đọc số liệu](smartsolar_dashboard/README.md)
+- [Vận hành dịch vụ Odoo và bộ nhận MQSolar](ODOO_SERVICE.md)
+- [Cài đặt và vận hành JK BMS](JK_BMS.md)
+- [Audit dashboard](DASHBOARD_PERFORMANCE_AUDIT_20261014.md), [kiểm tra index](DB_INDEX_AUDIT_20261016.md) và [kiểm chứng sổ tích lũy](LIFETIME_KPI_VALIDATION_20261014.md) là các báo cáo theo ngày.
 
 ## License
 
 Các module Smart Solar trong repo dùng giấy phép LGPL-3 theo manifest tương ứng.
-
-- [JK BMS BLE read-only](JK_BMS.md)

@@ -44,7 +44,7 @@ Ngắt kết nối app điện thoại khi collector cần giữ kết nối BMS
 
 ## Cài Odoo và cấu hình
 
-Backup trước upgrade; dừng Odoo/MQSolar listener, chạy `-u smartsolar,smartsolar_dashboard --stop-after-init --no-http`, rồi khởi động lại.
+Thực hiện [trình tự nâng cấp addon](ODOO_SERVICE.md#nâng-cấp-addon), gồm cả việc dừng và chạy lại collector BMS.
 Trong menu Smart Solar → Pin JK BMS, tạo pin gắn đúng hệ thống/company/address.
 Có thể provision qua script đã chuẩn bị, sau khi phê duyệt triển khai:
 
@@ -103,13 +103,15 @@ Session advisory lock đảm bảo một daemon/pin; mất DB lock thì process 
 
 ## Dashboard
 
-Phần “Pin · JK BMS trực tiếp” nằm trong dashboard hiện có: SOC/progress, V/A/W,
-trạng thái mẫu, nhiệt MOS/pin, Ah, chu kỳ, 16 cells/min/max/delta, MOS/balance/alarm bits,
-ONLINE/STALE/OFFLINE và thời điểm mẫu. Dữ liệu cũ có cảnh báo rõ.
+Thẻ JK BMS hiển thị SOC, điện áp, dòng, công suất, dung lượng còn, số chu kỳ,
+nhiệt pin/MOS và điện áp từng cell. Cân bằng dùng nhãn `ON`/`OFF` kèm dòng
+cân bằng. Trạng thái kết nối dựa vào tuổi mẫu và dùng các nhãn tiếng Việt
+“Đang kết nối”, “Dữ liệu cũ” và “Mất kết nối”.
 Các widget ước tính từ MPPT/AC vẫn có nhãn nguồn riêng; không dùng để hiệu chỉnh BMS.
-Chart.js hiện có hiển thị SOC, V, A, W, ΔV và nhiệt pin 1 theo khoảng đang chọn.
-Tối đa 240 điểm/chart và 10.000 mẫu gần nhất trong khoảng; có cảnh báo khi giới hạn.
-Mẫu mới Live được thêm mỗi chu kỳ history. Lịch sử backend được nạp lại khi refresh/chọn khoảng.
+Biểu đồ lịch sử vẽ SOC và công suất sạc (+)/xả (−) với các khoảng 6 giờ, 12 giờ,
+24 giờ, 7 ngày và 30 ngày. Backend giới hạn truy vấn ở 10.000 mẫu mới nhất trước
+khi lấy mẫu để vẽ. Thẻ trạng thái cập nhật theo Bus; biểu đồ truy vấn lịch sử
+khi vào vùng nhìn và khi thay đổi khoảng xem hoặc làm mới theo cấu hình.
 
 ## Debug / tests
 
@@ -121,9 +123,9 @@ journalctl --user -u smartsolar-bms.service -n 50
 ../odoo-19.0/venv/bin/python smartsolar/tests/test_jk_bms_transport.py
 node smartsolar_dashboard/tests/test_dashboard_battery.cjs
 node smartsolar_dashboard/tests/test_system_overview.cjs
-# Test render bằng runtime OWL thật và DOM test:
-npm install --prefix /tmp/jk-bms-owl-check jsdom@26
-NODE_PATH=/tmp/jk-bms-owl-check/node_modules node smartsolar_dashboard/tests/test_bms_panel.cjs
+# Test với runtime OWL của Odoo 19
+npm ci
+ODOO_PROJECT_DIR=../odoo-19.0 node --test smartsolar_dashboard/tests/test_{bms_panel,bms_history_chart,overview_bms}.cjs
 ```
 
 Test ORM trên database riêng: Odoo `--test-enable --test-tags smartsolar_bms --stop-after-init`;
@@ -132,7 +134,9 @@ Fixture `smartsolar/tests/fixtures/jk_pb1a16s10p_19_10.hex` là frame telemetry 
 Không log byte device-info: frame này có thể chứa password ngay cả khi không cần password để đọc.
 Không bật debug Bleak/dbus-fast vì có thể log raw device-info.
 
-## Kiểm chứng và giới hạn
+## Ghi nhận kiểm chứng trên thiết bị trong tháng 10/2026
+
+Các kết quả bên dưới thuộc các lần kiểm tra BLE và triển khai được ghi theo ngày. Quy trình ở phần trên mô tả phiên bản trong repo hiện tại.
 
 Đã nhận raw telemetry thật liên tục, kiểm checksum và decode 16 cell, V/A/SOC/Ah/chu kỳ/nhiệt/MOS/balance/alarm.
 Fixture: 52.376V, −3.800A, −199.0288W, SOC34%, 100Ah danh định, 34.333Ah còn lại,

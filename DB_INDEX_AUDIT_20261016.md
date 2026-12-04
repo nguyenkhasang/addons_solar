@@ -1,5 +1,7 @@
 # Kiểm tra index và ràng buộc DB SmartSolar — 16/10/2026
 
+> **Báo cáo lịch sử.** Số lượng hàng, lịch cron, kế hoạch truy vấn và trạng thái index bên dưới thuộc các lần đo được ghi ngày tháng trong báo cáo. Đọc cùng [tài liệu dashboard](smartsolar_dashboard/README.md) để biết cơ chế heatmap sau audit.
+
 Máy chủ `100.97.194.15`, DB `odoo19`, PostgreSQL 16.15, Odoo 19.
 Source máy chủ tại `43b639f`. Đo khoảng 13:47–13:49 giờ Việt Nam.
 Các lần kiểm tra dùng transaction read-only, statement timeout 15 giây,

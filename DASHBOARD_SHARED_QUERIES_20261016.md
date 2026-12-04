@@ -1,5 +1,7 @@
 # Dùng chung lượt tổng hợp biểu đồ — 16/10/2026
 
+> **Báo cáo lịch sử.** Báo cáo này mô tả phạm vi dùng chung truy vấn ngày 16/10/2026. Xem [tài liệu dashboard hiện tại](smartsolar_dashboard/README.md) cho luồng tải và heatmap đang dùng.
+
 ## Phạm vi
 
 Gộp đọc dữ liệu cho bốn reader charge_power, grid_tie, temperature và

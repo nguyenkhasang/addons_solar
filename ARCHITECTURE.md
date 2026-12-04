@@ -1,12 +1,12 @@
 # addons_solar — Hệ thống giám sát điện mặt trời trên Odoo 19
 
-> **Dành cho AI/dev mới:** Đọc file này trước tiên. Nó mô tả toàn cảnh repo — 3 module, kiến trúc, luồng dữ liệu, và mục đích từng phần — đủ để bạn định vị được nên sửa ở đâu mà không phải quét toàn bộ code.
+> **Dành cho AI/dev mới:** Đọc file này trước tiên. Nó mô tả toàn cảnh repo — các addon, kiến trúc, luồng dữ liệu, và mục đích từng phần — đủ để bạn định vị được nên sửa ở đâu mà không phải quét toàn bộ code.
 
 ---
 
 ## 1. Repo này là gì
 
-Một bộ 3 module Odoo 19 giám sát **hệ điện mặt trời Hybrid**: thu dữ liệu thiết bị qua WebSocket, lưu và tổng hợp trong PostgreSQL, hiển thị dashboard realtime, và cho AI Agent đọc dữ liệu để viết báo cáo.
+Năm addon SmartSolar trên Odoo 19 giám sát **hệ điện mặt trời Hybrid**: thu dữ liệu thiết bị qua WebSocket, lưu và tổng hợp trong PostgreSQL, hiển thị dashboard realtime, và cho AI Agent đọc dữ liệu để viết báo cáo.
 
 ```
 addons_solar/
@@ -14,7 +14,8 @@ addons_solar/
 ├── smartsolar_environment/ # Thời tiết: lat/long + Open-Meteo, cron 5 phút
 ├── smartsolar_dashboard/   # UI: dashboard OWL, biểu đồ, KPI, realtime qua bus.bus
 ├── smartsolar_ai/          # AI Tool Layer: Function/Tool Calling cho LLM (không chatbot)
-└── smartsolar_ai_chat/     # Trợ lý AI trong Discuss: planner loop Ollama + Tool Layer
+├── smartsolar_ai_chat/     # Trợ lý Discuss, hàng đợi Odoo, nhiều nhà cung cấp LLM
+└── web_responsive/         # Addon giao diện độc lập của OCA
 ```
 
 Quan hệ phụ thuộc:
@@ -33,15 +34,15 @@ smartsolar_ai ◄── smartsolar_ai_chat   (chat depends ai + mail, tái dùng
 Đây là **hệ Hybrid: 1 dàn PV đi qua 2 thiết bị nối tiếp.** Hiểu sai điểm này sẽ tính sai mọi KPI (đếm trùng năng lượng).
 
 ```
-   PV  ──►  MPPT (charge_power)  ──►  Pin  ──►  GTI (grid_tie_inverter)  ──►  Lưới
+   PV  ──►  MPPT (charge_power)  ──►  Pin  ──►  GTI (grid_tie_inverter)  ──►  Tải AC
             [Thiết bị 1]                        [Thiết bị 2]
-            lấy điện PV nạp pin                  hòa lưới / bán tải
+            lấy điện PV nạp pin                  inverter cấp tải
 ```
 
 | Thiết bị | `device_type` | Model dữ liệu | Vai trò | Đại lượng chính |
 |---|---|---|---|---|
 | MPPT | `charge_power` | `charge.power` | PV → nạp pin | `charge_power` (W), `pv_voltage/current`, `bat_voltage/current`, `total_kwh` |
-| GTI | `grid_tie_inverter` | `grid.tie.inverter` | Pin → hòa lưới | `output_power` (hòa lưới), `limiter_power` (lấy lưới), `limiter_total` (inverter), `energy_total` (lấy lưới) |
+| GTI | `grid_tie_inverter` | `grid.tie.inverter` | Pin → tải AC | `output_power` (hòa lưới), `limiter_power` (lấy lưới), `limiter_total` (inverter), `energy_total` (lấy lưới) |
 
 **Quy tắc tính toán:** công suất hòa lưới **chỉ** lấy từ GTI `output_power`; PV thu **chỉ** lấy từ MPPT. **KHÔNG cộng GTI + MPPT** như hai nguồn độc lập — sẽ đếm trùng.
 
@@ -55,26 +56,31 @@ smartsolar_ai ◄── smartsolar_ai_chat   (chat depends ai + mail, tái dùng
 ```
 smartsolar.system          Hệ thống PV (cấu hình WebSocket, token, công suất kWp)
   └─ smartsolar.device      Thiết bị (GTI hoặc MPPT), gắn device_guid
-       ├─ grid.tie.inverter        dữ liệu thô GTI, 1 bản ghi/phút
-       ├─ charge.power             dữ liệu thô MPPT, 1 bản ghi/phút
+       ├─ grid.tie.inverter        dữ liệu thô GTI theo nhịp cấu hình
+       ├─ charge.power             dữ liệu thô MPPT theo nhịp cấu hình
        ├─ grid.tie.inverter.summary   tổng hợp theo giờ/ngày (bucket)
        └─ charge.power.summary        tổng hợp theo giờ/ngày (bucket)
+  └─ smartsolar.battery     Pin JK BMS, có lịch sử smartsolar.battery.telemetry
 ```
 > `lat/long` và `smartsolar.environment` nằm ở module `smartsolar_environment` (mục 3b), không thuộc lõi.
 
 ### Luồng thu dữ liệu (WebSocket → DB → realtime)
-`smartsolar_system.py :: _sync_devices_from_mqsolar_websocket()`:
-1. Cron (`_sync_all_systems_data`) chạy mỗi phút → mở kết nối WebSocket tới MQSolar Cloud.
-2. Subscribe device theo `device_guid`, lắng nghe trong `mqsolar_ws_listen_seconds` (~20s).
-3. Mỗi message tới: **push ngay lên `bus.bus`** (2 kênh: `smartsolar.realtime.{id}` và `smartsolar.realtime.all`) để dashboard vẽ realtime — dùng cursor riêng để commit tức thì.
-4. Hết thời gian nghe: chỉ giữ **message cuối cùng của mỗi device** → tạo **1 bản ghi thô/phút** trong DB.
+`smartsolar-listener.py` duy trì một kết nối cho mỗi hệ thống. Mỗi khung hợp lệ
+được phát qua kênh `smartsolar.realtime.{id}` của Odoo Bus. Bộ nhận lưu mẫu thô
+theo nhịp `smartsolar.raw_sample_seconds` (mặc định 10 giây cho từng thiết bị)
+và ghi mốc nhận độc lập với việc lưu mẫu. Dashboard đánh dấu mất kết nối sau
+10 giây thiếu dữ liệu. Collector ghi log theo thiết bị và chỉ mở lại kết nối khi
+cả kết nối không còn dữ liệu hợp lệ trong 60 giây.
 
-> Thiết kế "1 bản ghi/phút": thiết bị gửi ~1s/lần, nhưng chỉ lưu bản mới nhất mỗi chu kỳ để không phình DB. Realtime vẫn mượt vì đi qua bus.bus, không qua DB.
+Cron nhận WebSocket có sẵn cho chế độ dự phòng và tắt theo mặc định. Advisory
+lock ngăn cron, thao tác đồng bộ thủ công và listener trùng hệ thống. JK BMS
+dùng collector BLE độc lập và phát snapshot qua cùng kênh hệ thống. Xem
+[quản lý dịch vụ](ODOO_SERVICE.md) và [JK BMS](JK_BMS.md).
 
 ### Tổng hợp & dọn dẹp (cron trong `smartsolar_system.py`)
 - `_cron_aggregate_hourly`: gom raw thành bucket giờ theo từng thiết bị. Counter năng lượng được sắp theo thời gian bằng `LAG`, nối với mẫu cuối trước bucket và cộng từng bước tăng; counter giảm được ghi nhận là một lần reset.
 - `_cron_aggregate_daily`: roll-up hourly thành ngày vận hành theo `smartsolar.system.timezone`. Các giá trị trung bình dùng `sample_count` làm trọng số; năng lượng ngày là tổng các delta giờ.
-- Cron tự quét lại 48 giờ/7 ngày gần nhất, chạy từng bảng trong savepoint và hỗ trợ backfill thủ công qua `smartsolar.system._backfill_summaries(days)`.
+- Cron dùng cửa sổ dựa trên lần thành công gần nhất cộng phần đệm 48 giờ cho bucket giờ và 7 ngày cho bucket ngày. Có backfill thủ công qua `smartsolar.system._backfill_summaries(days)`.
 - `_cron_purge_old_data`: xóa dữ liệu cũ theo config (`raw_retention_days`=30, `hourly`=365...).
 
 ### Chuyển đổi định dạng
@@ -113,24 +119,24 @@ smartsolar.environment          dữ liệu thời tiết, 1 bản ghi / 5 phút
 
 **Mục đích:** dashboard OWL (Owl 2) trong Odoo backend, biểu đồ + KPI + realtime.
 
-### Backend (`models/smartsolar_dashboard.py`, ~1100 dòng)
-Model transient `smartsolar.dashboard` với các method trả JSON cho frontend:
+### Backend
+Model trừu tượng `smartsolar.dashboard` trả dữ liệu JSON cho frontend. Các phần đọc tối ưu nằm trong `dashboard_readers.py`, dữ liệu heatmap theo giờ trong `heatmap_cache.py` và sổ tích lũy trong `smartsolar_lifetime.py`.
 - `get_overview_kpi()` — KPI hybrid-aware: công suất, sản lượng hôm nay/tổng, self-consumption %, grid-dependency %, yield kWh/kWp, CO₂, cây xanh, peak power time, cảnh báo hiệu suất.
 - `get_*_series()` — chuỗi thời gian: charge power, grid tie (4 đường: hòa lưới/lấy lưới/PV/sạc pin), battery, PV efficiency, temperature.
 - `get_heatmap_data()`, `get_monthly_comparison()`, `get_energy_flow_series()`, `get_energy_distribution()`, `get_device_status()`.
 - Tự chọn nguồn raw vs summary theo độ dài khoảng; đổi UTC→UTC+7.
 
 ### Controller (`controllers/dashboard_controller.py`)
-Endpoint: `/smartsolar/dashboard/data`, `/smartsolar/dashboard/kpi`, `/smartsolar/realtime/poll`.
+Các endpoint dưới `/smartsolar/dashboard/` gồm `overview`, `data`, `kpi`, `heatmap`, `energy_widgets`, `energy_chart` và `bms_history`. API dự phòng realtime là `/smartsolar/realtime/poll`.
 
 ### Frontend (`static/src/components/`)
 - `dashboard/` — component OWL chính (JS/XML/SCSS). Chart.js cho biểu đồ, Canvas API cho heatmap. Có **realtime buffer** tích lũy dữ liệu ngầm (max 120 điểm) để không mất khi chuyển time range.
 - `system_overview/` — sơ đồ topology (PV→MPPT→Pin→GTI→Lưới) với animation dòng chảy, **luôn chạy realtime** khi mở dashboard.
 
 ### Realtime: dùng `bus.bus` của Odoo (WebSocket thật)
-Frontend subscribe kênh `smartsolar.realtime.all` qua `bus_service` (Odoo 19: `subscribe(type, cb)`). Backend push từ vòng lặp WebSocket ở mục 3. Đây là WebSocket thật qua SharedWorker của Odoo, không phải long-polling.
+Frontend đăng ký các kênh hệ thống được trả về từ dashboard qua `bus_service`. Backend kiểm tra quyền theo công ty khi đăng ký kênh và khi gọi API dự phòng.
 
-Time range: `Live / 1H / 6H / 12H / 24H / 1 tuần / 1 tháng`.
+Biểu đồ công suất có các khoảng từ Trực tiếp đến 5 năm. Biểu đồ điện năng có bộ chọn riêng, trong đó một ngày bám ngày vận hành từ 00:00 đến 23:59:59. Tổng quan tải trước biểu đồ. Heatmap, lịch sử BMS và biểu đồ điện năng tải khi đến gần vùng nhìn.
 
 ---
 
@@ -169,34 +175,26 @@ Chi tiết đầy đủ: xem [`smartsolar_ai/README.md`](smartsolar_ai/README.md
 
 ---
 
-## 6. Bản đồ luồng dữ liệu tổng thể
+## 6. Luồng dữ liệu và quyền truy cập
 
-```
-                    MQSolar Cloud (WebSocket wss://...)
-                              │  ~1 msg/giây
-                              ▼
-        ┌───────────────────────────────────────────────┐
-        │  smartsolar: _sync_devices_from_mqsolar_...()   │  (cron mỗi phút)
-        └───────────────────────────────────────────────┘
-              │ push mỗi message                    │ lưu bản cuối/phút
-              ▼                                      ▼
-     bus.bus (realtime)                     grid.tie.inverter / charge.power  (bảng thô)
-              │                                      │ cron aggregate hourly/daily
-              ▼                                      ▼
-     Dashboard OWL (Live)              *.summary (bucket giờ/ngày)
-                                                     │
-                        ┌────────────────────────────┴────────────────────────────┐
-                        ▼                                                           ▼
-        smartsolar_dashboard (biểu đồ/KPI)                        smartsolar_ai (Tool → LLM → báo cáo)
+```text
+MQSolar → listener → mẫu thô MPPT/GTI → tổng hợp giờ/ngày, sổ tích lũy
+               └──→ Odoo Bus theo hệ thống ──→ Dashboard
+JK BMS → collector BLE → snapshot/lịch sử BMS ─┘
+Open-Meteo → cron → dữ liệu thời tiết ────────→ Dashboard và AI Tool Layer
+Discuss trực tiếp → hàng đợi Odoo → planner → AI Tool Layer → câu trả lời
 ```
 
----
+Người dùng nội bộ xem dữ liệu theo công ty. Quản trị viên cấu hình thiết bị và
+quản lý dữ liệu trong phạm vi quyền được cấp. Collector BMS có nhóm ghi riêng.
+Quy tắc công ty áp dụng cho ORM, SQL phân tích và kênh realtime. Bot Discuss xử
+lý từng tác vụ với quyền người hỏi và trả lời trong hội thoại trực tiếp.
 
 ## 7. Bảng tra nhanh "muốn sửa X thì vào đâu"
 
 | Muốn làm gì | File / vị trí |
 |---|---|
-| Đổi tần suất lưu / logic WebSocket | `smartsolar/models/smartsolar_system.py` |
+| Đổi tần suất lưu / logic WebSocket | `smartsolar.raw_sample_seconds`, `smartsolar-listener.py`, `smartsolar/services/websocket_listener.py` |
 | Thêm field dữ liệu thô từ thiết bị | `smartsolar/models/{grid_tie_inverter,charge_power}.py` + `utils.py` |
 | Sửa cách tổng hợp giờ/ngày | `smartsolar/models/*_summary.py` |
 | Đổi vị trí lat/long hoặc logic gọi thời tiết | `smartsolar_environment/models/smartsolar_system.py` (`_fetch_environment_data`, `_parse_open_meteo`) |
@@ -205,7 +203,7 @@ Chi tiết đầy đủ: xem [`smartsolar_ai/README.md`](smartsolar_ai/README.md
 | Sửa sơ đồ topology realtime | `smartsolar_dashboard/static/src/components/system_overview/` |
 | Cho AI truy vấn đại lượng mới | `smartsolar_ai/domain/metric_registry.py` (thêm 1 `MetricSpec`) |
 | Thêm năng lực AI mới (loại phân tích mới) | thêm Service + 1 Tool trong `smartsolar_ai/` |
-| Đổi LLM / thêm giao thức gọi tool | `smartsolar_ai/adapters/` |
+| Đổi LLM / thêm giao thức gọi tool | `smartsolar_ai_chat/providers/` và `smartsolar_ai/adapters/` |
 
 ---
 
@@ -225,7 +223,7 @@ Chi tiết đầy đủ: xem [`smartsolar_ai/README.md`](smartsolar_ai/README.md
   còn `energy_total` là điện lấy lưới. Metric key `energy_exported_total` có chữ "exported"
   nhưng vẫn là **sản lượng inverter**, không phải điện bán lên lưới. Trong module AI, chiều
   được khai báo tường minh qua `MetricSpec.flow` và in vào prompt.
-- **Realtime:** đi qua `bus.bus`, KHÔNG lưu DB. Dữ liệu lịch sử mới nằm ở bảng thô/summary.
+- **Realtime:** Odoo Bus lưu thông báo tạm thời. Bảng thô, bảng tổng hợp và sổ tích lũy phục vụ lịch sử.
 - **Hiệu năng:** truy vấn dài dùng bảng `*_summary`; raw SQL `date_trunc` chỉ ở tầng Repository/model.
 - **Summary counter:** cả `limiter_total` (sản lượng inverter) và `energy_total` (điện lấy lưới)
   đều được tổng hợp theo delta có xử lý reset counter. Biểu đồ phân bổ dùng raw cho khoảng ngắn,
@@ -236,16 +234,7 @@ Chi tiết đầy đủ: xem [`smartsolar_ai/README.md`](smartsolar_ai/README.md
 
 ---
 
-## 9. Cài đặt & chạy
+## 9. Cài đặt và kiểm thử
 
-```bash
-# Cài đặt / nâng cấp
-odoo -i smartsolar,smartsolar_dashboard,smartsolar_ai
-odoo -u smartsolar_dashboard        # nâng cấp riêng
-
-# Test tầng AI
-odoo -i smartsolar_ai --test-enable --test-tags smartsolar_ai
-
-# Sau khi sửa JS/SCSS dashboard: xóa asset cache + hard refresh (Ctrl+Shift+R)
-# DELETE FROM ir_attachment WHERE url LIKE '/web/content/%' AND name LIKE '%assets_backend%';
-```
+Xem hướng dẫn [cài đặt, nâng cấp và kiểm thử](README.md#cài-đặt-và-nâng-cấp)
+và [vận hành bằng systemd](ODOO_SERVICE.md).

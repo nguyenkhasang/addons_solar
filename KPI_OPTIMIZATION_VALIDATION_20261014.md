@@ -1,5 +1,7 @@
 # Kiểm chứng tối ưu KPI SmartSolar — 14/10/2026
 
+> **Báo cáo lịch sử.** Các phép đo và trạng thái triển khai bên dưới thuộc đợt kiểm chứng tháng 10/2026. Xem [tài liệu dashboard hiện tại](smartsolar_dashboard/README.md) cho nhãn KPI và cách chọn khoảng xem.
+
 Đã triển khai lên SSH `100.97.194.15`, database `odoo19`. Source local và source máy đích được đối chiếu hash.
 
 ## Thay đổi

@@ -1,5 +1,7 @@
 # Tối ưu dashboard — kiểm chứng ngày 15/10/2026
 
+> **Báo cáo lịch sử.** Báo cáo này ghi kết quả kiểm chứng và trạng thái triển khai ngày 15/10/2026. Xem [tài liệu dashboard hiện tại](smartsolar_dashboard/README.md) cho luồng tải và các thay đổi sau thời điểm đo.
+
 ## Thay đổi đã triển khai
 
 - Tách `/smartsolar/dashboard/overview` khỏi phần biểu đồ. KPI, trạng thái thiết

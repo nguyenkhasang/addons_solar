@@ -1,5 +1,7 @@
 # KPI tích luỹ Smart Solar — 14/10/2026
 
+> **Báo cáo lịch sử.** Tài liệu lưu kết quả kiểm chứng sổ tích lũy ngày 14/10/2026. Xem [tài liệu dashboard hiện tại](smartsolar_dashboard/README.md) cho nhãn và nguồn số liệu hiển thị.
+
 ## Hành vi
 
 - Dashboard đọc `smartsolar.lifetime`: tổng điện inverter cấp tải, điện lấy lưới,

@@ -160,6 +160,8 @@ from odoo.addons.smartsolar_ai.adapters.openai_adapter import OpenAIAdapter
 OpenAIAdapter(reg).tool_specs()   # → tools=[...] cho chat API
 ```
 
+Các endpoint yêu cầu phiên Odoo đã đăng nhập. Tool dùng quyền người gọi, và cả ORM lẫn SQL đọc dữ liệu đo đều áp dụng phạm vi công ty. Trong Discuss, hàng đợi xử lý theo quyền người đã gửi tin.
+
 **REST:**
 ```
 POST /solar/ai/tools                 → khám phá tool
@@ -194,7 +196,7 @@ hai công-tơ và cùng phạm vi dữ liệu; chưa dùng kWh ước tính như
 
 ```bash
 odoo-bin -d <test_database> --test-enable --stop-after-init \
-  -i smartsolar_ai --test-tags smartsolar_ai
+  -i smartsolar_ai --test-tags /smartsolar_ai
 ```
 
 Test domain chạy không cần DB; test tool/service dùng `TransactionCase`.

@@ -1,5 +1,7 @@
 # Kiểm tra hiệu suất dashboard — 14/10/2026
 
+> **Báo cáo lịch sử.** Các số đo và đề xuất trong tài liệu phản ánh phiên bản ngày 14/10/2026. Nhiều luồng tải và truy vấn đã thay đổi. Xem [tài liệu dashboard hiện tại](smartsolar_dashboard/README.md).
+
 Đọc production `100.97.194.15`, DB `odoo19`, và tab Chrome dashboard đang mở.
 Không sửa source, cấu hình, chỉ mục hoặc dữ liệu production trong lần kiểm tra.
 Các thay đổi XML/SCSS bỏ CO₂ của yêu cầu trước được giữ nguyên, chưa commit.
