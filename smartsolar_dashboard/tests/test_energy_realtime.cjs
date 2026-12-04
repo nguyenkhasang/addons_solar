@@ -25,6 +25,7 @@ function fixture(systemId = 1) {
         data: {systems: [{id: 1}, {id: 2}, {id: 3}],
             kpi: {energy_widgets: initial, total_kwh: 100}, cutoff: '2026-10-29 01:00:00'}};
     c._dataGeneration = 1;
+    c._rtBuffer = {labels: []};
     c._appendRealtimePoint = () => {};
     c.notification = {add() {throw new Error('Unexpected notification');}};
     c.busService = {addChannel: async () => {}, deleteChannel() {},
@@ -44,6 +45,28 @@ const snapshot = (cutoff = '2026-10-29 01:00:05', today = 2) => ({
 let passed = 0;
 async function test(name, run) {await run(); passed++; console.log('PASS ' + name);}
 (async () => {
+    await test('subscribes before a newly registered channel delivers its first frame', async () => {
+        const f = fixture();
+        let calls = 0;
+        f.c._appendRealtimePoint = () => calls++;
+        f.c.busService.addChannel = async () => {
+            f.listeners.get('smartsolar_data')({system_id: 1, device_type: 'charge_power'});
+        };
+        await f.c._startRealtime();
+        assert.equal(calls, 1);
+    });
+    await test('late chart history cannot overwrite the first Live frames', async () => {
+        const f = fixture();
+        f.c.state.timeRange = 'realtime';
+        f.c._renderAllCharts = () => assert.fail('Stale history must not render');
+        const pending = f.c._loadCharts();
+        assert.equal(f.requests[0].args.time_range, '2min');
+        f.c._rtBuffer.labels.push('live frame');
+        f.requests[0].resolve({charge_power: {labels: ['stale history']}});
+        await pending;
+        assert.equal(f.c.state.data.charge_power, undefined);
+        assert.equal(f.c.state.chartsLoading, false);
+    });
     await test('bus burst updates only energy cards without full refresh or BMS refresh', async () => {
         const f = fixture(); await f.c._startRealtime();
         for (let i = 0; i < 100; i++) f.listeners.get('smartsolar_data')({system_id: 1, device_type: 'charge_power'});

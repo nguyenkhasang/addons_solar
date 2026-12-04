@@ -140,7 +140,14 @@ export class SmartSolarDashboard extends Component {
         });
 
         onMounted(() => {
-            this._loadCharts();
+            if (this.state.data?.kpi) {
+                this._loadCharts();
+            } else {
+                // A transient initial RPC failure should recover without a second page load.
+                this._initialRetry = setTimeout(() => {
+                    if (!this._disposed && !this.state.data?.kpi && !this.state.loading) this._refresh();
+                }, 1000);
+            }
             this._loadChartLibrary();
             this._startAutoRefresh();
             this._applyTheme();
@@ -160,6 +167,7 @@ export class SmartSolarDashboard extends Component {
 
         onWillUnmount(() => {
             this._disposed = true;
+            clearTimeout(this._initialRetry);
             this._stopAutoRefresh();
             clearInterval(this._energyChartTimer);
             clearInterval(this._deviceHealthTimer);
@@ -244,6 +252,11 @@ export class SmartSolarDashboard extends Component {
         const range = this.state.timeRange;
         const systemId = this.state.systemId;
         const cutoff = this.state.data?.cutoff;
+        if (range === "realtime" && this._rtBuffer.labels.length) {
+            this.state.chartsLoading = false;
+            this._renderRealtimeFromBuffer();
+            return;
+        }
         this.state.chartsLoading = true;
         try {
             const charts = await rpc("/smartsolar/dashboard/data", {
@@ -254,6 +267,7 @@ export class SmartSolarDashboard extends Component {
                 include_heatmap: false,
             });
             if (this._disposed || generation !== this._dataGeneration || range !== this.state.timeRange || systemId !== this.state.systemId) return;
+            if (range === "realtime" && this._rtBuffer.labels.length) return;
             this.state.data = { ...this.state.data, ...charts };
             this.state.chartsUpdatedAt = new Date();
             this._renderAllCharts();
@@ -392,27 +406,7 @@ export class SmartSolarDashboard extends Component {
         this.state.timeRange = key;
         if (key === "realtime") {
             this._stopAutoRefresh();
-            // Nếu buffer đã có data → render từ buffer ngay, không cần load DB
-            if (this._rtBuffer.labels.length > 0) {
-                this._renderRealtimeFromBuffer();
-            } else {
-                // Lần đầu vào Live → load 2 phút gần nhất từ DB
-                const generation = this._dataGeneration;
-                const systemId = this.state.systemId;
-                const data = await rpc("/smartsolar/dashboard/data", {
-                    time_range: "2min",
-                    system_id: systemId,
-                    include_energy_comparison: false,
-                    include_heatmap: false,
-                });
-                if (data && !this._disposed && generation === this._dataGeneration
-                    && systemId === this.state.systemId && this.state.timeRange === key) {
-                    this.state.data = data;
-                    this._restoreDeviceRealtime();
-                    this.state.lastRefresh = new Date();
-                    this._renderAllCharts();
-                }
-            }
+            await this._loadCharts();
         } else {
             await this._refresh();
             this._startAutoRefresh();
@@ -454,7 +448,10 @@ export class SmartSolarDashboard extends Component {
     onManualRefresh() {
         this._loadEnergyChart();
         this._loadHeatmap(true);
-        if (this.state.timeRange === "realtime") return;
+        if (this.state.timeRange === "realtime" && this.state.data?.kpi) {
+            this._startRealtime();
+            return this._loadCharts();
+        }
         this._refresh();
     }
 
@@ -553,28 +550,33 @@ export class SmartSolarDashboard extends Component {
         if (this._realtimeChannels?.length) this._stopRealtime();
         this._realtimeChannels = channels;
         if (!channels.length) return;
-        try {
-            await Promise.all(channels.map(channel => this.busService.addChannel(channel)));
-        } catch {
-            if (this._realtimeChannels === channels) this._stopRealtime();
-            return;
-        }
-        if (this._disposed || this._realtimeChannels !== channels) return;
-        this.state.realtimeActive = true;
         this._realtimeCallback = (payload) => {
-            if (this.state.systemId && payload.system_id !== this.state.systemId) return;
+            if (!channels.includes(`smartsolar.realtime.${payload.system_id}`)) return;
             this._appendRealtimePoint(payload);
             if (["charge_power", "grid_tie_inverter"].includes(payload.device_type)) this._queueEnergyWidgets();
             this.state.lastRefresh = new Date();
         };
         this.busService.subscribe("smartsolar_data", this._realtimeCallback);
         this._bmsCallback = (payload) => {
-            if (!this.state.data || (this.state.systemId && payload.system_id !== this.state.systemId)) return;
+            if (!this.state.data || !channels.includes(`smartsolar.realtime.${payload.system_id}`)) return;
             const existing = this.state.data.bms || [];
             this.state.data.bms = [...existing.filter(b => b.id !== payload.id), payload].sort((a, b) => a.id - b.id);
 
         };
         this.busService.subscribe("smartsolar_bms", this._bmsCallback);
+        try {
+            await Promise.all(channels.map(channel => this.busService.addChannel(channel)));
+        } catch {
+            if (this._realtimeChannels === channels) this._stopRealtime();
+            return;
+        }
+        if (this._disposed || this._realtimeChannels !== channels) {
+            for (const channel of channels) {
+                if (!this._realtimeChannels.includes(channel)) this.busService.deleteChannel(channel);
+            }
+            return;
+        }
+        this.state.realtimeActive = true;
     }
 
     _stopRealtime() {
@@ -737,6 +739,7 @@ export class SmartSolarDashboard extends Component {
         const MAX = this._RT_MAX;
         const label = msg.label || "";
         const buf = this._rtBuffer;
+        const firstLiveFrame = buf.labels.length === 0;
 
         const _push = (arr, val) => { arr.push(val); if (arr.length > MAX) arr.shift(); };
 
@@ -777,14 +780,20 @@ export class SmartSolarDashboard extends Component {
         })) _push(buf[key], value);
         // Temperature buffer theo device
         const guid = msg.device_guid || "unknown";
-        if (!buf.temp_map[guid]) buf.temp_map[guid] = {label: guid, data: Array(Math.max(0, buf.labels.length-1)).fill(null)};
+        const newDeviceSeries = !buf.temp_map[guid];
+        if (newDeviceSeries) buf.temp_map[guid] = {label: guid, data: Array(Math.max(0, buf.labels.length-1)).fill(null)};
         for (const [device, series] of Object.entries(buf.temp_map)) {
             _push(series.data, device === guid ? (msg.temperature ?? null) : null);
         }
 
         // Nếu đang ở chế độ Live → cập nhật chart trực tiếp
         if (this.state.timeRange === "realtime") {
-            this._appendToCharts(msg, label);
+            if (firstLiveFrame || newDeviceSeries) {
+                this.state.chartsLoading = false;
+                this._renderRealtimeFromBuffer();
+            } else {
+                this._appendToCharts(msg, label);
+            }
             this.state.lastRefresh = new Date();
         }
 
@@ -860,50 +869,46 @@ export class SmartSolarDashboard extends Component {
     }
 
     _renderRealtimeFromBuffer() {
-        if (typeof Chart === "undefined") return;
+        if (!this.state.data || typeof Chart === "undefined") return;
         const buf = this._rtBuffer;
-        const fmtLabels = buf.labels.map(this._fmtLabel.bind(this));
-
-        // Tạo data giả cho state.data để _render* methods có thể dùng
-        // Thay vì gọi _render*, inject trực tiếp vào chart sau khi render
         this._destroyCharts(true);
 
-        // Inject data từ buffer vào state.data tạm để render
+        // Keep chart arrays separate: both the buffer and Chart.js receive later frames.
         const saved = this.state.data;
         this.state.data = {
             ...saved,
             charge_power: {
                 ...saved.charge_power,
                 labels: buf.labels,
-                avg_power: buf.cp_charge,
-                pv_voltage: buf.cp_pv_v,
-                bat_voltage: buf.cp_bat_v,
-                pv_input_power: buf.cp_pv_input,
+                avg_power: [...buf.cp_charge],
+                pv_voltage: [...buf.cp_pv_v],
+                bat_voltage: [...buf.cp_bat_v],
+                pv_input_power: [...buf.cp_pv_input],
             },
             grid_tie: {
                 ...saved.grid_tie,
                 labels: buf.labels,
-                output_power: buf.gt_output,
-                limiter_power: buf.gt_limiter,
+                output_power: [...buf.gt_output],
+                limiter_power: [...buf.gt_limiter],
             },
             battery: {
                 ...saved.battery,
                 labels: buf.labels,
-                bat_voltage: buf.bat_v,
-                bat_voltage_min: buf.bat_v_min,
-                bat_current: buf.bat_a,
+                bat_voltage: [...buf.bat_v],
+                bat_voltage_min: [...buf.bat_v_min],
+                bat_current: [...buf.bat_a],
             },
-            battery_flow: {labels: buf.labels, net_power: buf.bat_net_w, net_current: buf.bat_net_a},
+            battery_flow: {labels: buf.labels, net_power: [...buf.bat_net_w], net_current: [...buf.bat_net_a]},
             pv_efficiency: {
                 ...saved.pv_efficiency,
                 labels: buf.labels,
-                pv_input_power: buf.eff_pv_in,
-                charge_power: buf.eff_charge,
-                efficiency: buf.eff_pct,
+                pv_input_power: [...buf.eff_pv_in],
+                charge_power: [...buf.eff_charge],
+                efficiency: [...buf.eff_pct],
             },
             temperature: {
                 labels: buf.labels,
-                series: Object.values(buf.temp_map),
+                series: Object.values(buf.temp_map).map(series => ({...series, data: [...series.data]})),
                 source: 'realtime',
             },
         };

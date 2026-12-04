@@ -15,7 +15,9 @@ function dashboard() {
     const c=new context.SmartSolarDashboard();
     c.state={timeRange:'1h',theme:'dark',data:{devices:[{type:'charge_power'},{type:'grid_tie_inverter'}]}};
     c._rt={};c._rtBuffer=Object.fromEntries(keys.map(k=>[k,[]]));c._rtBuffer.temp_map={};
-    c._RT_MAX=120;c.charts={};c._overviewComponent=null;c.refs={distribution:{el:null}};
+    c._RT_MAX=120;c.charts={};c._overviewComponent=null;
+    c.refs=Object.fromEntries(['chargePower','gridTie','temperature','battery','pvEfficiency','distribution']
+        .map(name=>[name,{el:null}]));
     return c;
 }
 const charger={device_type:'charge_power',device_guid:'mppt',system_id:1,label:'2026-10-07 09:00:00',pv_input_power:600,charge_power:600,bat_voltage:50,bat_current:10,pv_voltage:100};
@@ -55,12 +57,27 @@ test('historical alignment preserves missing and signed values',()=>{
     assert.deepEqual(Array.from(c._alignBatteryFlow(['a','b','c'],'net_power')),[-138,null,500]);
 });
 test('append updates exactly one label and point per dataset',()=>{
-    const c=dashboard();c.state.timeRange='realtime';c._fmtLabel=x=>x;
+    const c=dashboard();c._fmtLabel=x=>x;
+    c._appendRealtimePoint(charger);c._appendRealtimePoint(inverter);
+    c.state.timeRange='realtime';
     for(const [name,n] of Object.entries({gridTie:4,chargePower:2,battery:2,pvEfficiency:3})) c.charts[name]={data:{labels:[],datasets:Array.from({length:n},()=>({data:[]}))},update(){}};
     c._appendRealtimePoint(charger);c._appendRealtimePoint(inverter);
     for(const chart of Object.values(c.charts)){assert.equal(chart.data.labels.length,2);for(const ds of chart.data.datasets)assert.equal(ds.data.length,2);}
     assert.equal(c.charts.battery.data.datasets[0].data.at(-1),50);assert.equal(c.charts.battery.data.datasets[1].data.at(-1),6);
     assert.equal(c.charts.gridTie.data.datasets[3].data.at(-1),300);
+});
+test('first Live frame builds the chart without sharing its arrays with the buffer',()=>{
+    const c=dashboard();c.state.timeRange='realtime';c._fmtLabel=x=>x;
+    c.refs.chargePower={el:{getContext:()=>({createLinearGradient:()=>({addColorStop(){}})})}};
+    for(const name of ['GridTie','Temperature','Battery','PvEfficiency','Distribution']) c[`_render${name}Chart`]=()=>{};
+    context.Chart=class {constructor(ctx,options){this.data=options.data;} update(){}};
+    c._appendRealtimePoint(charger);
+    assert.equal(c.charts.chargePower.data.labels.length,1);
+    assert.notEqual(c.charts.chargePower.data.datasets[0].data,c._rtBuffer.cp_charge);
+    c._appendRealtimePoint({...charger,label:'2026-10-07 09:00:02',pv_input_power:650});
+    assert.equal(c.charts.chargePower.data.labels.length,2);
+    assert.deepEqual(Array.from(c.charts.chargePower.data.datasets[0].data),[600,650]);
+    assert.deepEqual(Array.from(c._rtBuffer.cp_charge),[600,650]);
 });
 test('battery chart shows only voltage and signed net current',()=>{
     const c=dashboard();c.state.data.battery={labels:['a','b'],bat_voltage:[50,50],bat_voltage_min:[50,50],bat_current:[10,10]};
@@ -266,6 +283,7 @@ test('house load stacks inverter and grid power with independent PV and battery 
     assert.equal(total(3),'Tổng tải: chưa đủ dữ liệu');
     assert.equal(chart.options.plugins.tooltip.callbacks.footer([]),'');
     c._renderDistributionChart=()=>{};
+    c._appendRealtimePoint(inverter);
     c.state.timeRange='realtime';
     c._appendRealtimePoint({...inverter,output_power:400,limiter_power:75});
     assert.equal(total(4),`Tổng tải: ${c.fmtNumber(475,0)} W`);
