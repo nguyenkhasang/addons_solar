@@ -16,8 +16,9 @@ cũ và mất kết nối riêng theo cấu hình pin.
 
 - Công suất tải nhà là công suất inverter cấp tải cộng công suất lấy lưới.
   Đồ thị công suất xếp chồng hai vùng này. PV và sạc/xả ước tính có đường riêng.
-- Biểu đồ điện năng có bộ chọn riêng. Chế độ **1 ngày** hiển thị từ 00:00 đến
-  23:59:59 theo múi giờ vận hành. Các giờ trong tương lai để trống. Thẻ **Tổng điện tiêu thụ** hiển thị điện
+- Biểu đồ điện năng có bộ chọn riêng. **Hôm nay** và **Hôm qua** hiển thị từ
+  00:00 đến 23:59:59 theo múi giờ vận hành, mỗi cột một giờ. Các giờ trong
+  tương lai để trống. Thẻ **Tổng điện tiêu thụ** hiển thị điện
   inverter cấp tải cộng điện lấy lưới. Chỉ số tích lũy **Tổng điện cấp tải**
   đọc riêng điện inverter từ sổ tích lũy.
 - Chi phí hỗ trợ biểu giá lũy tiến và giá cố định. Mặc định các bậc theo thứ tự

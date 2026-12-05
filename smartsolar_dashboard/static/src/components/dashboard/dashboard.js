@@ -28,7 +28,8 @@ const ENERGY_RANGES = [
     { key: "1h", label: "1 giờ", detail: "1 giờ gần nhất · Mỗi cột 5 phút" },
     { key: "6h", label: "6 giờ", detail: "6 giờ gần nhất · Mỗi cột 15 phút" },
     { key: "12h", label: "12 giờ", detail: "12 giờ gần nhất · Mỗi cột 30 phút" },
-    { key: "day", label: "1 ngày", detail: "Hôm nay · 00:00–23:59:59 · Mỗi cột 1 giờ" },
+    { key: "day", label: "Hôm nay", detail: "Hôm nay · 00:00–23:59:59 · Mỗi cột 1 giờ" },
+    { key: "yesterday", label: "Hôm qua", detail: "Hôm qua · 00:00–23:59:59 · Mỗi cột 1 giờ" },
     { key: "1week", label: "1 tuần", detail: "6 ngày trước và hôm nay · Mỗi cột 1 ngày" },
     { key: "1month", label: "1 tháng", detail: "Tháng hiện tại · Mỗi cột 1 ngày" },
     { key: "1year", label: "1 năm", detail: "12 tháng gồm tháng hiện tại · Mỗi cột 1 tháng" },
@@ -1065,7 +1066,7 @@ export class SmartSolarDashboard extends Component {
         }
         const options = this._commonChartOptions();
         options.scales.x.stacked = true;
-        if (this.state.energyRange === "day") options.scales.x.ticks.maxTicksLimit = 24;
+        if (["day", "yesterday"].includes(this.state.energyRange)) options.scales.x.ticks.maxTicksLimit = 24;
         options.scales.y.stacked = true;
         options.scales.y.beginAtZero = true;
         options.scales.y.title = {display: true, text: "Điện năng (kWh)", color: options.scales.y.ticks.color};

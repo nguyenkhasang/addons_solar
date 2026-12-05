@@ -204,6 +204,17 @@ class TestIndependentEnergyChart(TestCase):
         self.assertEqual(calls[0].args[1:3], (datetime(2026, 10, 15, 17), datetime(2026, 10, 15, 18)))
         self.assertEqual(calls[-1].args[1:3], (datetime(2026, 10, 16, 6), end))
 
+    def test_chart_yesterday_reads_previous_local_day_across_month_boundary(self):
+        now = datetime(2026, 10, 31, 18)  # 01:00 on 1 November in Vietnam
+        fake = self.reader()
+        with patch.object(fields.Datetime, 'now', return_value=now):
+            result = SmartSolarDashboard.get_energy_chart(fake, 'yesterday', 12)
+        self.assertEqual(result['labels'], [f'{hour:02d}:00' for hour in range(24)])
+        self.assertEqual(result['total_kwh'], [3] * 24)
+        calls = fake._energy_distribution_for_range.call_args_list
+        self.assertEqual(calls[0].args[1:3], (datetime(2026, 10, 30, 17), datetime(2026, 10, 30, 18)))
+        self.assertEqual(calls[-1].args[1:3], (datetime(2026, 10, 31, 16), datetime(2026, 10, 31, 17)))
+
     def test_chart_week_keeps_today_even_at_midnight(self):
         end = datetime(2026, 10, 15, 17)
         fake = self.reader()

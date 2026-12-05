@@ -1339,7 +1339,8 @@ class SmartSolarDashboard(models.AbstractModel):
             'realtime': (120, 30), '1h': (3600, 300),
             '6h': (21600, 900), '12h': (43200, 1800),
         }
-        if time_range not in (*short_ranges, 'day', '1week', '1month', '1year'):
+        day_ranges = {'day': 0, 'yesterday': -1}
+        if time_range not in (*short_ranges, *day_ranges, '1week', '1month', '1year'):
             raise ValueError('Unsupported energy chart range')
 
         end = fields.Datetime.now()
@@ -1359,10 +1360,11 @@ class SmartSolarDashboard(models.AbstractModel):
             total = round(inverter + grid, 6) if inverter is not None and grid is not None else None
             result['total_kwh'].append(total)
 
-        if time_range == 'day' or time_range in short_ranges:
-            if time_range == 'day':
-                start = utc(midnight)
-                stop = utc(midnight + timedelta(days=1))
+        if time_range in day_ranges or time_range in short_ranges:
+            if time_range in day_ranges:
+                day_start = midnight + timedelta(days=day_ranges[time_range])
+                start = utc(day_start)
+                stop = utc(day_start + timedelta(days=1))
                 step = timedelta(hours=1)
             else:
                 duration, seconds = short_ranges[time_range]
