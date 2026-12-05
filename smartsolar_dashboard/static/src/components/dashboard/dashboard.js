@@ -1064,12 +1064,17 @@ export class SmartSolarDashboard extends Component {
             this._showEmpty(canvas);
             return;
         }
+        const range = this.state.energyRange;
+        const useWh = ["realtime", "1h", "6h", "12h", "day", "yesterday"].includes(range);
+        const unit = useWh ? "Wh" : "kWh";
+        const toWh = value => value == null ? null : value * 1000;
+        const displaySeries = values => useWh ? values.map(toWh) : values;
         const options = this._commonChartOptions();
         options.scales.x.stacked = true;
-        if (["day", "yesterday"].includes(this.state.energyRange)) options.scales.x.ticks.maxTicksLimit = 24;
+        if (["day", "yesterday"].includes(range)) options.scales.x.ticks.maxTicksLimit = 24;
         options.scales.y.stacked = true;
         options.scales.y.beginAtZero = true;
-        options.scales.y.title = {display: true, text: "Điện năng (kWh)", color: options.scales.y.ticks.color};
+        options.scales.y.title = {display: true, text: `Điện năng (${unit})`, color: options.scales.y.ticks.color};
         options.plugins.tooltip.callbacks = {
             footer: items => {
                 const index = items[0]?.dataIndex;
@@ -1077,18 +1082,18 @@ export class SmartSolarDashboard extends Component {
                 const total = e.total_kwh?.[index];
                 return [total === null || total === undefined
                     ? "Tổng tiêu thụ: chưa có dữ liệu"
-                    : `Tổng tiêu thụ: ${this.fmtNumber(total, this.state.energyRange === "realtime" ? 6 : 3)} kWh`];
+                    : `Tổng tiêu thụ: ${this.fmtNumber(useWh ? toWh(total) : total, 3)} ${unit}`];
             },
         };
         const data = {
             labels: e.labels,
             datasets: [
-                {label: "Điện inverter cấp tải (kWh)", data: e.inverter_kwh,
+                {label: `Điện inverter cấp tải (${unit})`, data: displaySeries(e.inverter_kwh),
                  backgroundColor: COLORS.accent, stack: "consumption", borderSkipped: false},
-                {label: "Điện lấy lưới (kWh)", data: e.grid_kwh,
+                {label: `Điện lấy lưới (${unit})`, data: displaySeries(e.grid_kwh),
                  backgroundColor: COLORS.danger, stack: "consumption", borderRadius: 6, borderSkipped: false},
-                {type: "line", label: "Điện PV thu được (kWh)",
-                 data: e.pv_kwh || e.labels.map(() => null),
+                {type: "line", label: `Điện PV thu được (${unit})`,
+                 data: displaySeries(e.pv_kwh || e.labels.map(() => null)),
                  borderColor: COLORS.primary, backgroundColor: COLORS.primary,
                  stack: "pv", order: -1, borderWidth: 2.5,
                  pointRadius: 3, pointHoverRadius: 5, tension: 0.2,

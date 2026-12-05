@@ -317,5 +317,46 @@ test('hourly energy labels keep the full day and live refresh reuses the chart',
     assert.equal(c.charts.energy,chart);
     assert.equal(created,1);
     assert.equal(chart.updated,1);
-    assert.equal(chart.data.datasets[0].data[1],0.4);
+    assert.equal(chart.data.datasets[0].data[1],400);
+});
+
+test('energy chart uses Wh for intraday ranges and kWh for longer ranges', () => {
+    const c = dashboard();
+    c.refs.energy = {el: {getContext: () => ({})}};
+    c.energyChartData = {
+        labels: ['first', 'second'],
+        inverter_kwh: [0.0125, 0],
+        grid_kwh: [0.001, 0],
+        total_kwh: [0.0135, 0],
+        pv_kwh: [0.015, null],
+    };
+    context.Chart = class {
+        constructor(ctx, config) {
+            this.data = config.data;
+            this.options = config.options;
+        }
+        update() {}
+    };
+    const ranges = [
+        ['realtime', 'Wh'], ['1h', 'Wh'], ['6h', 'Wh'], ['12h', 'Wh'],
+        ['day', 'Wh'], ['yesterday', 'Wh'],
+        ['1week', 'kWh'], ['1month', 'kWh'], ['1year', 'kWh'],
+    ];
+    for (const [range, unit] of ranges) {
+        c.state.energyRange = range;
+        c._renderEnergyChart();
+        const {data, options} = c.charts.energy;
+        const scale = unit === 'Wh' ? 1000 : 1;
+        assert.equal(options.scales.y.title.text, `Điện năng (${unit})`);
+        assert(data.datasets.every(dataset => dataset.label.endsWith(`(${unit})`)));
+        assert.equal(data.datasets[0].data[0], 0.0125 * scale);
+        assert.equal(data.datasets[1].data[0], 0.001 * scale);
+        assert.equal(data.datasets[2].data[0], 0.015 * scale);
+        assert.equal(data.datasets[1].data[1], 0);
+        assert.equal(data.datasets[2].data[1], null);
+        const footer = options.plugins.tooltip.callbacks.footer;
+        assert.equal(footer([{dataIndex: 0}])[0],
+            `Tổng tiêu thụ: ${c.fmtNumber(0.0135 * scale, 3)} ${unit}`);
+    }
+    assert.deepEqual(c.energyChartData.inverter_kwh, [0.0125, 0]);
 });
