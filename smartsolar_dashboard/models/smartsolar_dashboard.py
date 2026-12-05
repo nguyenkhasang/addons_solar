@@ -1336,7 +1336,7 @@ class SmartSolarDashboard(models.AbstractModel):
     def get_energy_chart(self, time_range='day', system_id=None):
         """Return the independently selected energy chart in local calendar time."""
         short_ranges = {
-            'realtime': (300, 60), '1h': (3600, 300),
+            'realtime': (600, 30), '1h': (3600, 300),
             '6h': (21600, 900), '12h': (43200, 1800),
         }
         day_ranges = {'day': 0, 'yesterday': -1}

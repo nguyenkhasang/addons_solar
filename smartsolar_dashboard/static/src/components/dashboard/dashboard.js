@@ -24,7 +24,7 @@ const TIME_RANGES = [
 ];
 
 const ENERGY_RANGES = [
-    { key: "realtime", label: "Trực tiếp", detail: "5 phút gần nhất · Mỗi cột 1 phút" },
+    { key: "realtime", label: "Trực tiếp", detail: "10 phút gần nhất · Mỗi cột 30 giây" },
     { key: "1h", label: "1 giờ", detail: "1 giờ gần nhất · Mỗi cột 5 phút" },
     { key: "6h", label: "6 giờ", detail: "6 giờ gần nhất · Mỗi cột 15 phút" },
     { key: "12h", label: "12 giờ", detail: "12 giờ gần nhất · Mỗi cột 30 phút" },
