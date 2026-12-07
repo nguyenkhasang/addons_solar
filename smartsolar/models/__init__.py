@@ -8,3 +8,4 @@ from . import grid_tie_inverter_summary
 
 from . import smartsolar_battery
 from . import ir_websocket
+from . import bus_notification

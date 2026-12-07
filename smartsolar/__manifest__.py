@@ -30,6 +30,7 @@
         'views/grid_tie_inverter_views.xml',
         'views/charge_power_summary_views.xml',
         'views/grid_tie_inverter_summary_views.xml',
+        'views/bus_notification_views.xml',
         'data/scheduled_action.xml',
     ],
     'external_dependencies': {

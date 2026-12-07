@@ -17,3 +17,4 @@ access_charge_power_admin,charge_power admin,model_charge_power,base.group_syste
 access_grid_tie_inverter_admin,grid_tie_inverter admin,model_grid_tie_inverter,base.group_system,1,1,1,1
 access_charge_power_summary_admin,charge_power_summary admin,model_charge_power_summary,base.group_system,1,1,1,1
 access_grid_tie_inverter_summary_admin,grid_tie_inverter_summary admin,model_grid_tie_inverter_summary,base.group_system,1,1,1,1
+access_smartsolar_bus_notification_admin,smartsolar.bus.notification admin,model_smartsolar_bus_notification,base.group_system,1,0,0,0
