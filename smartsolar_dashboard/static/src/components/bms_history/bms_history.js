@@ -2,12 +2,17 @@
 import { Component, useState, useRef, useEffect, onMounted, onWillUnmount } from "@odoo/owl";
 import { rpc } from "@web/core/network/rpc";
 
+const LIVE_WINDOW_MS = 10 * 60 * 1000;
+const MAX_LIVE_SAMPLES = 600;
+
 export class BmsHistory extends Component {
     static template = "smartsolar.BmsHistory";
-    static props = ["systemId", "theme", "refreshToken", "autoRefresh?", "chartReady?"];
+    static props = ["systemId", "theme", "refreshToken", "autoRefresh?", "chartReady?", "liveSnapshots?"];
     setup() {
-        this.state = useState({ range: "24h", history: [], loading: true, loaded: false, error: false });
-        this.ranges = [{key:"6h",label:"6 giờ"},{key:"12h",label:"12 giờ"},{key:"24h",label:"24 giờ"},{key:"1week",label:"7 ngày"},{key:"1month",label:"30 ngày"}];
+        this.state = useState({ range: "24h", history: [], liveHistory: [], loading: true, loaded: false, error: false });
+        this.ranges = [{key:"realtime",label:"Trực tiếp"},{key:"6h",label:"6 giờ"},{key:"12h",label:"12 giờ"},{key:"24h",label:"24 giờ"},{key:"1week",label:"7 ngày"},{key:"1month",label:"30 ngày"}];
+        this.liveSamples = new Map();
+        this.liveSystemId = this.props.systemId;
         this.canvas = useRef("chart");
         this.requestId = 0;
         onMounted(() => {
@@ -17,7 +22,15 @@ export class BmsHistory extends Component {
             this.observer.observe(this.canvas.el);
         });
         useEffect(() => { this.load(); }, () => [this.props.systemId, this.props.refreshToken, this.state.range, this.props.autoRefresh]);
-        useEffect(() => { this.renderChart(); }, () => [this.state.history, this.props.theme, this.props.chartReady]);
+        useEffect(() => { this.captureLive(); }, () => [this.props.liveSnapshots, this.props.systemId, this.props.autoRefresh]);
+        useEffect(() => {
+            if (!this.isLive) return;
+            this.refreshLiveHistory();
+            if (this.props.autoRefresh === false) return;
+            const timer = setInterval(() => this.refreshLiveHistory(), 5000);
+            return () => clearInterval(timer);
+        }, () => [this.isLive, this.props.autoRefresh]);
+        useEffect(() => { this.renderChart(); }, () => [this.chartHistory, this.isLive, this.props.theme, this.props.chartReady]);
         onWillUnmount(() => {
             this.observer?.disconnect();
             clearTimeout(this.historyTimer);
@@ -26,11 +39,13 @@ export class BmsHistory extends Component {
             this.chart?.destroy();
         });
     }
-    get hasHistory() { return this.state.history.some(h => h.labels.length); }
-    get historyDisabled() { return this.state.history.some(h => h.history_enabled === false); }
-    get truncated() { return this.state.history.some(h => h.truncated); }
+    get isLive() { return this.state.range === "realtime"; }
+    get chartHistory() { return this.isLive ? this.state.liveHistory : this.state.history; }
+    get hasHistory() { return this.chartHistory.some(h => h.labels.length); }
+    get historyDisabled() { return !this.isLive && this.state.history.some(h => h.history_enabled === false); }
+    get truncated() { return !this.isLive && this.state.history.some(h => h.truncated); }
     get lastReadings() {
-        return this.state.history.filter(h => h.labels.length).map(h => {
+        return this.chartHistory.filter(h => h.labels.length).map(h => {
             const index = h.labels.length - 1;
             const soc = h.soc?.[index], power = h.power?.[index];
             return { id: h.id, name: h.name,
@@ -39,9 +54,54 @@ export class BmsHistory extends Component {
                 phase: power == null ? 'unknown' : power > 0 ? 'charge' : power < 0 ? 'discharge' : 'idle',
                 phaseLabel: power == null ? 'Thiếu dữ liệu' : power > 0 ? 'Sạc' : power < 0 ? 'Xả' : 'Chờ',
                 observedAt: new Date(h.labels[index]).toLocaleString('vi-VN', {
-                    hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }),
+                    hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit',
+                    ...(this.isLive ? {second: '2-digit'} : {}) }),
             };
         });
+    }
+    captureLive(now = Date.now()) {
+        if (this.liveSystemId !== this.props.systemId) {
+            this.liveSystemId = this.props.systemId;
+            this.liveSamples.clear();
+            this.liveChanged = true;
+        }
+        if (this.props.autoRefresh !== false) {
+            for (const snapshot of this.props.liveSnapshots || []) {
+                if (this.props.systemId && snapshot.system_id !== this.props.systemId) continue;
+                const at = Date.parse(snapshot.timestamp);
+                const previous = this.liveSamples.get(snapshot.id);
+                const lastPoint = previous?.points.at(-1);
+                if (!Number.isFinite(at) || at < now - LIVE_WINDOW_MS || (lastPoint && at <= lastPoint.at)) continue;
+                const points = previous?.points || [];
+                points.push({at, soc: snapshot.soc, power: snapshot.power, voltage: snapshot.voltage});
+                if (points.length > MAX_LIVE_SAMPLES) points.shift();
+                this.liveSamples.set(snapshot.id, {
+                    id: snapshot.id, name: snapshot.name, gapSeconds: snapshot.stale_seconds || 10, points,
+                });
+                this.liveChanged = true;
+            }
+        }
+        if (this.isLive && this.liveChanged) this.refreshLiveHistory(now);
+    }
+    refreshLiveHistory(now = Date.now()) {
+        for (const [id, battery] of this.liveSamples) {
+            const points = battery.points.filter(point => point.at >= now - LIVE_WINDOW_MS);
+            if (points.length === battery.points.length) continue;
+            if (points.length) battery.points = points;
+            else this.liveSamples.delete(id);
+            this.liveChanged = true;
+        }
+        if (!this.liveChanged) return;
+        this.state.liveHistory = Array.from(this.liveSamples.values(), battery => ({
+            id: battery.id,
+            name: battery.name,
+            gap_seconds: battery.gapSeconds,
+            labels: battery.points.map(point => new Date(point.at).toISOString()),
+            soc: battery.points.map(point => point.soc),
+            power: battery.points.map(point => point.power),
+            voltage: battery.points.map(point => point.voltage),
+        }));
+        this.liveChanged = false;
     }
     activate() {
         if (this.destroyed || this.activated) return;
@@ -62,6 +122,10 @@ export class BmsHistory extends Component {
         if (!this.activated || this.destroyed) return;
         clearTimeout(this.historyTimer);
         const id = ++this.requestId;
+        if (this.isLive) {
+            this.state.loading = false;
+            return;
+        }
         this.state.loading = true;
         this.state.error = false;
         try {
@@ -82,21 +146,29 @@ export class BmsHistory extends Component {
     }
     scheduleRefresh() {
         clearTimeout(this.historyTimer);
-        if (this.destroyed || this.props.autoRefresh === false) return;
+        if (this.destroyed || this.isLive || this.props.autoRefresh === false) return;
         const steps = this.state.history.map(h => h.sample_step_seconds).filter(v => Number.isFinite(v) && v > 0);
         const seconds = this.state.error ? 30 : this.historyDisabled ? 300 : Math.max(30, Math.min(300, ...(steps.length ? steps : [60])));
         this.historyTimer = setTimeout(() => this.load(), seconds * 1000);
     }
     renderChart() {
         if (this.props.chartReady === false || !this.canvas.el || typeof Chart === "undefined") return;
-        const history = this.state.history;
+        const live = this.isLive;
+        const history = this.chartHistory;
         const times = new Set(history.flatMap(h => h.labels));
+        const seriesTimes = new Map();
         for (const h of history) {
-            const gap = Math.max(600, (h.sample_step_seconds || 300) * 2) * 1000;
+            const gap = (h.gap_seconds ?? Math.max(600, (h.sample_step_seconds || 300) * 2)) * 1000;
+            const ownTimes = [...h.labels];
             for (let i = 1; i < h.labels.length; i++) {
                 const before = Date.parse(h.labels[i - 1]), after = Date.parse(h.labels[i]);
-                if (after - before > gap) times.add(new Date((before + after) / 2).toISOString());
+                if (after - before > gap) {
+                    const missing = new Date((before + after) / 2).toISOString();
+                    times.add(missing);
+                    ownTimes.push(missing);
+                }
             }
+            if (live) seriesTimes.set(h.id, ownTimes.sort());
         }
         const labels = [...times].sort();
         const dark = this.props.theme === "dark";
@@ -111,7 +183,9 @@ export class BmsHistory extends Component {
             const soc = metric === "soc";
             const color = colors[i % colors.length];
             return { label: `${single ? '' : `${h.name} · `}${soc ? 'SOC' : 'Sạc (+) / Xả (−)'}`, batteryName: h.name, batteryId: h.id,
-                data: labels.map(t => ({ x: Date.parse(t), y: values.get(t) ?? null, voltage: voltages.get(t) ?? null })),
+                data: (live ? seriesTimes.get(h.id) : labels).map(t => ({
+                    x: Date.parse(t), y: values.get(t) ?? null, voltage: voltages.get(t) ?? null,
+                })),
                 yAxisID: soc ? "soc" : "power", borderColor: soc ? color : charge,
                 backgroundColor: soc ? `${color}18` : charge,
                 fill: soc ? 'origin' : { target: 'origin', above: dark ? '#38bdf81a' : '#0284c714', below: dark ? '#fb923c1a' : '#ea580c14' },
@@ -128,7 +202,7 @@ export class BmsHistory extends Component {
         const powerExtent = Math.ceil(powerMax * 1.1 / powerStep) * powerStep;
         const options = { responsive: true, maintainAspectRatio: false, animation: false,
             layout: { padding: { top: 8, right: 4 } },
-            interaction: { mode: "index", intersect: false },
+            interaction: live ? { mode: "nearest", axis: "x", intersect: false } : { mode: "index", intersect: false },
             plugins: { legend: { position: "bottom", labels: {
                 color: text, usePointStyle: true, pointStyle: 'line', boxWidth: 24,
                 padding: 20, font: {size: 12} } },
@@ -157,11 +231,13 @@ export class BmsHistory extends Component {
                     } } },
             scales: {
                 x: { type: "linear", ...(timestamps.length ? {
-                    min: timestamps[0] - (timestamps.length === 1 ? 300000 : 0),
-                    max: timestamps[timestamps.length - 1] + (timestamps.length === 1 ? 300000 : 0),
+                    min: timestamps[0] - (timestamps.length === 1 ? (live ? 15000 : 300000) : 0),
+                    max: timestamps[timestamps.length - 1] + (timestamps.length === 1 ? (live ? 15000 : 300000) : 0),
                 } : {}),
                     ticks: { color: text, maxTicksLimit: 7, maxRotation: 0, padding: 10,
-                        callback: value => [new Date(value).toLocaleTimeString('vi-VN', {hour:'2-digit',minute:'2-digit'}),
+                        callback: value => live ? new Date(value).toLocaleTimeString('vi-VN', {
+                            hour:'2-digit',minute:'2-digit',second:'2-digit',
+                        }) : [new Date(value).toLocaleTimeString('vi-VN', {hour:'2-digit',minute:'2-digit'}),
                             new Date(value).toLocaleDateString('vi-VN', {day:'2-digit',month:'2-digit'})] },
                     border: { display: false }, grid: { display: false } },
                 soc: { position: "left", min: 0, max: 100,

@@ -21,7 +21,7 @@ const history=[{id:1,name:'JK test',history_enabled:false,sample_step_seconds:30
  assert.equal(calls.length,0);
  observeHistory([{isIntersecting:true}]);await tick();
  assert.equal(calls[0].time_range,'24h');pending.shift().resolve(history);await tick();
- assert.equal(w.document.querySelectorAll('button').length,5);
+ assert.equal(w.document.querySelectorAll('button').length,6);
  assert.equal(charts[0].data.datasets.length,2);
  assert.equal(charts[0].data.datasets[0].yAxisID,'soc');assert.equal(charts[0].data.datasets[1].yAxisID,'power');
  assert(charts[0].data.datasets[0].data.some(p => p.y === null));
@@ -77,5 +77,54 @@ const history=[{id:1,name:'JK test',history_enabled:false,sample_step_seconds:30
  assert.equal(charts[0].data.datasets[1].segment.borderColor({p0:{parsed:{y:-100}},p1:{parsed:{y:-200}}}),'#ea580c');
  assert.equal(charts[0].data.datasets[1].borderColor,'#0284c7');
  assert.equal(charts[0].options.scales.x.max-charts[0].options.scales.x.min,600000);
- app.destroy();assert(charts[0].destroyed);dom.window.close();console.log('PASS BMS chart: dual axes, 5 ranges, gaps, request race, chart reuse, empty state, cleanup');
+ app.destroy();assert(charts[0].destroyed);
+
+ class LiveParent extends w.Component {
+   static template='LiveParent';
+   static components={BmsHistory:w.BmsHistory};
+   setup(){this.state=w.useState({systemId:1,autoRefresh:true,snapshots:[]});}
+ }
+ const liveTemplate='<t t-name="LiveParent"><BmsHistory systemId="state.systemId" theme="\'dark\'" refreshToken="null" autoRefresh="state.autoRefresh" liveSnapshots="state.snapshots"/></t>';
+ const templates=fs.readFileSync(root+'/smartsolar_dashboard/static/src/components/bms_history/bms_history.xml','utf8');
+ const liveApp=new w.owl.App(LiveParent,{templates:templates.replace('</templates>', liveTemplate+'</templates>')});
+ const parent=await liveApp.mount(w.document.getElementById('root'));await tick();
+ const requestCount=calls.length;
+ const selectRange=label=>Array.from(w.document.querySelectorAll('button')).find(button=>button.textContent.trim()===label).click();
+ const now=Date.now();
+ const reading=(id,system_id,seconds,power)=>({id,system_id,name:'Pin '+id,timestamp:new Date(now+seconds*1000).toISOString(),
+                                              soc:40,voltage:52,power,stale_seconds:10});
+ parent.state.snapshots=[reading(1,1,-30,100),reading(2,1,-28,-50),reading(3,1,-601,10)];
+ await tick();
+ selectRange('Trực tiếp');await tick();
+ assert.equal(calls.length,requestCount);
+ const liveChart=charts.at(-1);
+ assert.deepEqual(Array.from(liveChart.data.datasets[1].data,p=>p.y),[100]);
+ assert.deepEqual(Array.from(liveChart.data.datasets[3].data,p=>p.y),[-50]);
+ assert(w.document.body.textContent.includes('10 phút gần nhất'));
+ parent.state.snapshots=[reading(1,1,-25,0),reading(2,1,-28,-50)];await tick();
+ assert.deepEqual(Array.from(liveChart.data.datasets[1].data,p=>p.y),[100,0]);
+ parent.state.snapshots=[reading(1,1,-9,-100),reading(2,1,-28,-50)];await tick();
+ assert.deepEqual(Array.from(liveChart.data.datasets[1].data,p=>p.y),[100,0,null,-100]);
+ parent.state.autoRefresh=false;await tick();
+ parent.state.snapshots=[reading(1,1,-5,200)];await tick();
+ assert.deepEqual(Array.from(liveChart.data.datasets[1].data,p=>p.y),[100,0,null,-100]);
+ parent.state.autoRefresh=true;await tick();
+ assert.equal(liveChart.data.datasets[1].data.at(-1).y,200);
+ assert.equal(calls.length,requestCount);
+ parent.state.systemId=2;await tick();
+ assert.equal(liveChart.data.datasets.length,0);
+ assert(w.document.body.textContent.includes('Chưa có dữ liệu pin trực tiếp'));
+ parent.state.snapshots=[reading(4,2,-4,400)];await tick();
+ assert.deepEqual(Array.from(liveChart.data.datasets[1].data,p=>p.y),[400]);
+ selectRange('6 giờ');await tick();
+ assert.equal(calls.at(-1).time_range,'6h');
+ assert.equal(calls.at(-1).system_id,2);
+ const historyRequest=pending.shift();
+ selectRange('Trực tiếp');await tick();
+ historyRequest.resolve(history);await tick();
+ assert.deepEqual(Array.from(liveChart.data.datasets[1].data,p=>p.y),[400]);
+ selectRange('6 giờ');await tick();
+ pending.shift().resolve(history);await tick();
+ liveApp.destroy();assert(liveChart.destroyed);dom.window.close();
+ console.log('PASS BMS chart: historical ranges, realtime samples, gaps, scope, pause and cleanup');
 })().catch(e=>{console.error(e);dom.window.close();process.exit(1)});

@@ -212,7 +212,9 @@
                 </div>
                 <div class="ss_chart_card ss_col_6"><div class="ss_chart_header"><div><div class="ss_chart_title"><i class="fa fa-thermometer-three-quarters"/> Nhiệt độ thiết bị</div><div class="ss_chart_sub">Cảnh báo khi vượt ngưỡng</div></div></div><div class="ss_chart_body"><canvas t-ref="temperatureChart"/></div></div>
                 <div class="ss_chart_card ss_col_6"><div class="ss_chart_header"><div><div class="ss_chart_title"><i class="fa fa-sun-o"/> Tỷ lệ đầu ra MPPT / PV</div><div class="ss_chart_sub">So sánh số liệu PV và đầu ra MPPT; không phải công suất sạc ròng</div></div></div><div class="ss_chart_body"><canvas t-ref="pvEfficiencyChart"/></div></div>
-                <BmsHistory systemId="state.systemId" theme="state.theme" refreshToken="state.snapshotRefresh" autoRefresh="state.autoRefresh" chartReady="state.chartLibraryStatus === 'ready'"/>
+                <BmsHistory systemId="state.systemId" theme="state.theme" refreshToken="state.snapshotRefresh"
+                            autoRefresh="state.autoRefresh" chartReady="state.chartLibraryStatus === 'ready'"
+                            liveSnapshots="state.data.bms"/>
 
                 <!-- Heatmap 24h x 30 ngày -->
                 <div class="ss_chart_card ss_col_12">
