@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run with the same Odoo Python/config as the web service; no HTTP/cron workers."""
 import argparse
+from datetime import datetime, timedelta, timezone
 import logging
 from pathlib import Path
 import signal
@@ -31,7 +32,9 @@ def main():
     if not dbnames or len(dbnames) != 1:
         parser.error('Configure exactly one database or pass --database')
     registry = Registry(dbnames[0])
-    from odoo.addons.smartsolar.services.websocket_listener import listen, LOCK_NAMESPACE, ListenerLockLost, RawSampleSchedule
+    from odoo.addons.smartsolar.models.utils import detect_mqsolar_device_type
+    from odoo.addons.smartsolar.services.raw_windows import RawWindowSampler
+    from odoo.addons.smartsolar.services.websocket_listener import listen, LOCK_NAMESPACE, ListenerLockLost
     logger = logging.getLogger('smartsolar.listener')
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
@@ -44,8 +47,9 @@ def main():
                 if not lock_cr.fetchone()[0]:
                     return
                 lock_cr.commit()  # session lock survives; do not leave an idle transaction
-                sample_schedule = RawSampleSchedule()
+                sampler = RawWindowSampler()
                 last_heartbeat = {}
+                last_flush = float('-inf')
 
                 def check_lock():
                     try:
@@ -67,42 +71,75 @@ def main():
                         return {'url': system._build_mqsolar_ws_url(),
                                 'devices': sorted(str(d.device_guid) for d in devices)}
 
+                def find_device(env, guid):
+                    return env['smartsolar.device'].search([
+                        ('system_id', '=', system_id), ('device_guid', '=', guid),
+                        ('active', '=', True)], limit=1)
+
+                def save_pending(device, guid):
+                    pending = sampler.peek(guid)
+                    if not pending:
+                        return False, None
+                    frame, window = pending
+                    try:
+                        with device.env.cr.savepoint():
+                            saved = device._save_mqsolar_raw_sample(frame, window)
+                    except Exception as error:
+                        logger.warning('MQSolar history window system=%s write failed: %s',
+                                       system_id, type(error).__name__)
+                        return False, None
+                    label = None
+                    if saved:
+                        at = datetime.fromtimestamp(frame['_received_at'], timezone(timedelta(hours=7)))
+                        label = at.strftime('%Y-%m-%d %H:%M:%S')
+                    return True, label
+
+                def flush_due_windows():
+                    nonlocal last_flush
+                    now = time.monotonic()
+                    if now - last_flush < 2:
+                        return
+                    last_flush = now
+                    sampler.close_due(time.time())
+                    if not sampler.pending:
+                        return
+                    check_lock()
+                    for guid in list(sampler.pending):
+                        with registry.cursor() as cr:
+                            env = api.Environment(cr, SUPERUSER_ID, {})
+                            device = find_device(env, guid)
+                            processed, _label = save_pending(device, guid) if device else (True, None)
+                        if processed:
+                            sampler.committed(guid)
+
                 def publish(data):
                     check_lock()
                     guid = str(data.get('deviceId') or '')
                     now = time.monotonic()
-                    saved = False
                     heartbeat_due = now - last_heartbeat.get(guid, float('-inf')) >= 5
                     with registry.cursor() as cr:
                         env = api.Environment(cr, SUPERUSER_ID, {})
-                        device = env['smartsolar.device'].search([
-                            ('system_id', '=', system_id), ('device_guid', '=', guid),
-                            ('active', '=', True)], limit=1)
+                        device = find_device(env, guid)
                         if not device:
                             return False
-                        if sample_schedule.config_due(now):
-                            sample_schedule.configure(device._get_raw_sample_interval_seconds(), now)
-                        if sample_schedule.due(guid, now):
-                            try:
-                                with cr.savepoint():
-                                    saved = device.with_context(
-                                        smartsolar_sample_interval_seconds=sample_schedule.interval_seconds
-                                    )._save_mqsolar_raw_sample(data)
-                            except Exception as error:
-                                logger.warning('MQSolar raw sample system=%s rejected reason=%s',
-                                               system_id, type(error).__name__)
-                        published = device._send_mqsolar_realtime(dict(data, _sample_saved=saved))
+                        if sampler.config_due(now):
+                            sampler.configure(device._get_raw_sample_interval_seconds(), now)
+                        payload = data.get('payload')
+                        if isinstance(payload, dict):
+                            sampler.add(guid, data, detect_mqsolar_device_type(data) or device.device_type)
+                        processed, label = save_pending(device, guid)
+                        published = device._send_mqsolar_realtime(dict(data, _persisted_label=label))
                         if published and heartbeat_due:
                             device._update_receive_heartbeat(data['_received_at'])
                     # Cursor commits before advancing the sample schedule.
-                    if saved:
-                        sample_schedule.committed(guid, now)
+                    if processed:
+                        sampler.committed(guid)
                     if published and heartbeat_due:
                         last_heartbeat[guid] = now
                     return published
 
                 try:
-                    listen(system_id, stop, load_config, publish)
+                    listen(system_id, stop, load_config, publish, tick=flush_due_windows)
                 finally:
                     lock_cr.execute('SELECT pg_advisory_unlock(%s, %s)', [LOCK_NAMESPACE, system_id])
         except Exception as error:

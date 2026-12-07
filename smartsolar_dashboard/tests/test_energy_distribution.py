@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
+
+from odoo.addons.smartsolar.services.raw_windows import RawWindowSampler
 
 from odoo import fields
 from odoo.tests import TransactionCase, tagged
@@ -7,6 +10,42 @@ from odoo.tests import TransactionCase, tagged
 
 @tagged('post_install', '-at_install', 'smartsolar_dashboard')
 class TestEnergyDistribution(TransactionCase):
+
+    def test_window_energy_and_peak_use_incoming_frames(self):
+        system, _now = self._distribution_fixture([])
+        device = self.env['smartsolar.device'].search([('system_id', '=', system.id)])
+        start = datetime(2026, 10, 10, 4)
+        end = start + timedelta(seconds=20)
+        epoch = start.replace(tzinfo=timezone.utc).timestamp()
+        sampler = RawWindowSampler()
+        sampler.configure(20, 0)
+        for second in range(21):
+            sampler.add(device.device_guid, {
+                'topic': 'grid_tie_inverter', 'deviceId': device.device_guid,
+                '_received_at': epoch + second,
+                'payload': {'output_power': 1000 if 4 <= second < 6 else 0,
+                            'limiter_power': 180, 'energy_total': 4 + second / 1000,
+                            'limiter_total': 8},
+            }, 'grid_tie_inverter')
+        frame, window = sampler.peek(device.device_guid)
+        self.assertTrue(device._save_mqsolar_raw_sample(frame, window))
+        self.assertFalse(device._save_mqsolar_raw_sample(frame, window))
+        raw = self.env['grid.tie.inverter'].search([('device_id', '=', device.id)])
+        self.assertEqual(raw.output_power, 100)
+        self.assertAlmostEqual(raw.energy_total, 4.019)
+        self.assertEqual(raw.sample_window['sample_count'], 20)
+        dashboard = self.env['smartsolar.dashboard']
+        self.env.flush_all()
+        estimate = dashboard._distribution_power_estimate(start, end, system.id)
+        self.assertEqual(estimate['data'], [0.000556, 0.001])
+        self.assertEqual(estimate['coverage_pct'], 100)
+        with patch.object(fields.Datetime, 'now', return_value=start + timedelta(hours=1)):
+            self.env['grid.tie.inverter.summary']._aggregate_hourly(1)
+        summary = self.env['grid.tie.inverter.summary'].search([('device_id', '=', device.id)])
+        self.assertEqual(summary.output_power_max, 1000)
+        self.assertEqual(summary.metric_extrema['output_power']['max']['observed_at'], '2026-10-10T04:00:04')
+        self.assertEqual(summary.metric_statistics['output_power']['count'], 20)
+        self.assertAlmostEqual(summary.power_energy['output_power']['value'], 2000 / 3600000)
 
     def test_distribution_uses_selected_range_delta_and_percentages(self):
         system = self.env['smartsolar.system'].create({

@@ -1,5 +1,5 @@
 """Shared, explicit summary semantics; no Odoo dependency."""
-from datetime import timedelta
+from datetime import datetime, timezone
 import math
 
 VERSION = 4
@@ -39,6 +39,61 @@ def metric_value(row, field):
     value = row.get(field)
     return float(value) if finite(value) else None
 
+
+def window_energy(window, metric, start, end):
+    """Clip stored coverage. A clipped segment uses its recorded mean power."""
+    left = start.replace(tzinfo=timezone.utc).timestamp()
+    right = end.replace(tzinfo=timezone.utc).timestamp()
+    energy, seconds = 0.0, 0.0
+    for a, b, watt_seconds in window['metrics'].get(metric, {}).get('segments', ()):
+        overlap = min(b, right) - max(a, left)
+        if overlap > 0:
+            energy += watt_seconds * overlap / (b - a) / 3600000
+            seconds += overlap
+    return energy, seconds
+
+
+def _metric_stats(rows, field, start, end):
+    lower, upper = start.isoformat(), end.isoformat()
+    sources, lows, highs = [], [], []
+    for row in rows:
+        window = row.get('sample_window')
+        if window:
+            stat = window['metrics'].get(field or 'load_power', {}).get('statistics')
+            if not stat:
+                continue
+            if lower <= stat['first_at'] and stat['last_at'] < upper:
+                sources.append(stat)
+            if lower <= stat['min_at'] < upper:
+                lows.append((stat['min'], stat['min_at']))
+            if lower <= stat['max_at'] < upper:
+                highs.append((stat['max'], stat['max_at']))
+            continue
+        at = row['record_date']
+        value = metric_value(row, field)
+        if start <= at < end and value is not None:
+            timestamp = at.isoformat()
+            sources.append({'count': 1, 'sum': value, 'min': value, 'max': value,
+                            'first': value, 'last': value, 'first_at': timestamp, 'last_at': timestamp})
+            lows.append((value, timestamp))
+            highs.append((value, timestamp))
+    statistics, extrema = None, None
+    if sources:
+        first = min(sources, key=lambda item: item['first_at'])
+        last = max(sources, key=lambda item: item['last_at'])
+        statistics = {
+            'count': sum(item['count'] for item in sources), 'sum': sum(item['sum'] for item in sources),
+            'min': min(item['min'] for item in sources), 'max': max(item['max'] for item in sources),
+            'first': first['first'], 'first_at': first['first_at'],
+            'last': last['last'], 'last_at': last['last_at'],
+        }
+    if lows and highs:
+        low, peak = min(lows), min(highs, key=lambda item: (-item[0], item[1]))
+        extrema = {'max': {'value': peak[0], 'observed_at': peak[1]},
+                   'min': {'value': low[0], 'observed_at': low[1]}}
+    return statistics, extrema
+
+
 def calculate(rows, table, start, end):
     """Single-device bucket, including adjacent rows/seeds outside the bucket."""
     # A repeated timestamp is one observation; choose the latest received row.
@@ -48,20 +103,24 @@ def calculate(rows, table, start, end):
     duration = (end - start).total_seconds()
     extrema, power, quality, counters, statistics = {}, {}, {}, {}, {}
     for key, field in METRICS[table].items():
-        points = [(row['record_date'], metric_value(row, field)) for row in rows]
-        valid = [(at, value) for at, value in points if start <= at < end and value is not None]
-        if valid:
-            statistics[key] = {'count': len(valid), 'sum': sum(value for at, value in valid),
-                               'min': min(value for at, value in valid), 'max': max(value for at, value in valid),
-                               'first': valid[0][1], 'last': valid[-1][1],
-                               'first_at': valid[0][0].isoformat(), 'last_at': valid[-1][0].isoformat()}
-            peak = min(valid, key=lambda item: (-item[1], item[0]))
-            low = min(valid, key=lambda item: (item[1], item[0]))
-            extrema[key] = {'max': {'value': peak[1], 'observed_at': peak[0].isoformat()},
-                            'min': {'value': low[1], 'observed_at': low[0].isoformat()}}
+        metric_stats, metric_extrema = _metric_stats(rows, field, start, end)
+        if metric_stats:
+            statistics[key] = metric_stats
+        if metric_extrema:
+            extrema[key] = metric_extrema
         if key not in POWER_KEYS:
             continue
-        energy, seconds = 0.0, 0.0
+        energy, seconds, window_seconds = 0.0, 0.0, 0.0
+        for row in rows:
+            if row.get('sample_window'):
+                value, coverage = window_energy(row['sample_window'], field or 'load_power', start, end)
+                energy += value
+                seconds += coverage
+                window_seconds += coverage
+        # Preserve interpolation for older instantaneous history and never
+        # interpolate through a window, which already supplies integrated energy.
+        points = [(row['record_date'], None if row.get('sample_window') else metric_value(row, field))
+                  for row in rows]
         for (at0, value0), (at1, value1) in zip(points, points[1:]):
             span = (at1 - at0).total_seconds()
             if value0 is None or value1 is None or not 0 < span <= MAX_GAP_SECONDS:
@@ -76,7 +135,9 @@ def calculate(rows, table, start, end):
             seconds += covered
         power[key] = {'value': energy if seconds else None, 'covered_seconds': seconds,
                       'duration_seconds': duration, 'coverage_pct': seconds / duration * 100,
-                      'estimated': True, 'method': 'trapezoidal_power',
+                      'estimated': True, 'method': (
+                          'mixed_samples_and_windows' if 0 < window_seconds < seconds
+                          else 'window_integral' if window_seconds else 'trapezoidal_power'),
                       'max_gap_seconds': MAX_GAP_SECONDS}
     for field, power_key in COUNTERS[table].items():
         valid = [row for row in rows if counter_is_valid(row, field)]

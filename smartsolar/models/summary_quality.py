@@ -131,8 +131,10 @@ class SolarSummaryQuality(models.AbstractModel):
                             dest[field], dest[at] = item[field], item[at]
                 for key, item in (hour.power_energy or {}).items():
                     dest = power.setdefault(key, {'value': 0.0, 'covered_seconds': 0.0,
-                        'duration_seconds': duration, 'estimated': True, 'method': 'trapezoidal_power',
+                        'duration_seconds': duration, 'estimated': True, 'method': item['method'],
                         'max_gap_seconds': 300})
+                    if item.get('covered_seconds') and dest['method'] != item['method']:
+                        dest['method'] = 'mixed_samples_and_windows'
                     dest['value'] += item.get('value') or 0
                     dest['covered_seconds'] += item.get('covered_seconds') or 0
                 for key, item in (hour.metric_extrema or {}).items():

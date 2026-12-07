@@ -9,6 +9,7 @@ class GridTieInverter(models.Model):
     _order = 'server_time desc, create_date desc'
 
     counter_validity = fields.Json(string='Tính hợp lệ công-tơ từ payload')
+    sample_window = fields.Json(string='Thống kê cửa sổ lấy mẫu', readonly=True)
 
     # Thông tin thiết bị
     device_guid = fields.Char(string='Device GUID', required=True, index=True)
@@ -104,6 +105,7 @@ class GridTieInverter(models.Model):
             'last_updated': api_data.get('lastUpdated', 0),
             'record_date': record_date,
             'sample_interval_seconds': self.env.context.get('smartsolar_sample_interval_seconds', 0),
+            'sample_window': self.env.context.get('smartsolar_sample_window'),
             'command': last_message.get('command', ''),
             'esp_id': last_message.get('espId', ''),
             'timestamp': last_message.get('timeStamp', 0),

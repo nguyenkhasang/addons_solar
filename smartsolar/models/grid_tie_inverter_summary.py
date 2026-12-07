@@ -96,7 +96,7 @@ class GridTieInverterSummary(models.Model):
                    AND device_id IS NOT NULL
             ), source_rows AS (
                 SELECT r.id, r.record_date, r.device_id, r.system_id, r.device_guid,
-                       r.is_online, r.sample_interval_seconds, r.dc_voltage, r.ac_voltage,
+                       r.is_online, r.sample_interval_seconds, r.sample_window, r.dc_voltage, r.ac_voltage,
                        r.output_power, r.total_power, r.limiter_power,
                        r.energy_total, r.limiter_total, r.temperature
                   FROM grid_tie_inverter r
@@ -104,7 +104,7 @@ class GridTieInverterSummary(models.Model):
                    AND r.device_id IS NOT NULL
                 UNION ALL
                 SELECT p.id, p.record_date, p.device_id, p.system_id, p.device_guid,
-                       p.is_online, p.sample_interval_seconds, p.dc_voltage, p.ac_voltage,
+                       p.is_online, p.sample_interval_seconds, p.sample_window, p.dc_voltage, p.ac_voltage,
                        p.output_power, p.total_power, p.limiter_power,
                        p.energy_total, p.limiter_total, p.temperature
                   FROM active_devices d
@@ -156,14 +156,15 @@ class GridTieInverterSummary(models.Model):
                 COUNT(*),
                 LEAST(
                     SUM(CASE WHEN is_online THEN
-                        COALESCE(NULLIF(sample_interval_seconds, 0), %s) ELSE 0 END)
+                        COALESCE((sample_window->>'covered_seconds')::double precision,
+                                 NULLIF(sample_interval_seconds, 0), %s) ELSE 0 END)
                     / 3600.0 * 100.0,
                     100.0
                 ),
                 %s,
-                AVG(dc_voltage), MAX(dc_voltage), AVG(ac_voltage),
-                AVG(output_power), MAX(output_power),
-                AVG(total_power), MAX(total_power),
+                AVG(dc_voltage), MAX(COALESCE((sample_window#>>'{metrics,dc_voltage,statistics,max}')::double precision, dc_voltage)), AVG(ac_voltage),
+                AVG(output_power), MAX(COALESCE((sample_window#>>'{metrics,output_power,statistics,max}')::double precision, output_power)),
+                AVG(total_power), MAX(COALESCE((sample_window#>>'{metrics,total_power,statistics,max}')::double precision, total_power)),
                 AVG(limiter_power),
                 COALESCE(SUM(CASE
                     WHEN energy_total IS NULL OR previous_energy_total IS NULL THEN 0
@@ -192,7 +193,7 @@ class GridTieInverterSummary(models.Model):
                     WHERE previous_limiter_total IS NOT NULL
                       AND limiter_total < previous_limiter_total
                 ),
-                AVG(temperature), MAX(temperature),
+                AVG(temperature), MAX(COALESCE((sample_window#>>'{metrics,temperature,statistics,max}')::double precision, temperature)),
                 1, 1, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
             FROM ordered
             LEFT JOIN (SELECT id AS system_id, company_id FROM smartsolar_system) systems USING (system_id)

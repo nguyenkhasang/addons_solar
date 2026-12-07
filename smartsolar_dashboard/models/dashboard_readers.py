@@ -5,7 +5,7 @@ from datetime import timedelta, timezone
 
 from odoo import api, fields, models
 from odoo.addons.smartsolar.models.telemetry_access import execute_telemetry_read
-from .smartsolar_dashboard import _to_local
+from .smartsolar_dashboard import RAW_BATTERY_POWER, RAW_PV_POWER, _raw_peak, _to_local
 
 
 class DashboardReaders(models.AbstractModel):
@@ -34,16 +34,16 @@ class DashboardReaders(models.AbstractModel):
         gt_fields = ['output_power', 'max_power', 'total_power', 'ac_voltage',
                      'dc_voltage', 'temperature', 'limiter_power']
         if raw:
-            cp_expr = ['AVG(charge_power)', 'MAX(charge_power)', 'AVG(pv_voltage)',
+            cp_expr = ['AVG(charge_power)', f'MAX({_raw_peak("charge_power")})', 'AVG(pv_voltage)',
                        'AVG(bat_voltage)', 'AVG(pv_current)', 'AVG(bat_current)',
-                       'AVG(temperature)', 'AVG(pv_voltage * pv_current)',
-                       'AVG(bat_voltage * bat_current)',
-                       'CASE WHEN AVG(pv_voltage * pv_current)>0 THEN '
-                       'AVG(bat_voltage * bat_current)/AVG(pv_voltage * pv_current)*100 END',
-                       'MAX(temperature)']
-            gt_expr = ['AVG(output_power)', 'MAX(output_power)', 'AVG(total_power)',
+                       'AVG(temperature)', f'AVG({RAW_PV_POWER})',
+                       f'AVG({RAW_BATTERY_POWER})',
+                       f'CASE WHEN AVG({RAW_PV_POWER})>0 THEN '
+                       f'AVG({RAW_BATTERY_POWER})/AVG({RAW_PV_POWER})*100 END',
+                       f'MAX({_raw_peak("temperature")})']
+            gt_expr = ['AVG(output_power)', f'MAX({_raw_peak("output_power")})', 'AVG(total_power)',
                        'AVG(ac_voltage)', 'AVG(dc_voltage)', 'AVG(temperature)',
-                       'AVG(limiter_power)', 'MAX(temperature)']
+                       'AVG(limiter_power)', f'MAX({_raw_peak("temperature")})']
         else:
             def weighted(field):
                 return f'SUM({field} * sample_count)/NULLIF(SUM(sample_count), 0)'
@@ -271,7 +271,7 @@ class DashboardReaders(models.AbstractModel):
             for row in self.env.cr.fetchall():
                 if (row[0], row[1]) in raw:
                     continue
-                if table == 'grid_tie_inverter' and row[6] != row[2]:
+                if table == 'grid_tie_inverter' and row[6] != row[4]:
                     continue
                 if all(value is not None for value in row[3:]):
                     retained[(row[0], row[1])] = row[:2] + row[3:]
@@ -308,7 +308,7 @@ class DashboardReaders(models.AbstractModel):
             scope = ' AND (system_id = %s OR device_id = ANY(%s))'
             params.extend([scoped_id, device_ids])
         execute_telemetry_read(self.env, f"""
-            SELECT id, system_id, device_id, record_date, output_power, limiter_power
+            SELECT id, system_id, device_id, record_date, output_power, limiter_power, sample_window
               FROM grid_tie_inverter
              WHERE record_date >= %s AND record_date <= %s AND device_id IS NOT NULL {scope}
              ORDER BY device_id, record_date, id
@@ -317,10 +317,10 @@ class DashboardReaders(models.AbstractModel):
         flow_rows = []
         active = set(device_ids)
         flow_start, flow_end = start - timedelta(seconds=10), end + timedelta(seconds=10)
-        for row_id, sid, device, at, output, grid in self.env.cr.fetchall():
+        for row_id, sid, device, at, output, grid, window in self.env.cr.fetchall():
             if scoped_id is None or sid == scoped_id:
                 # Ascending ids let the latest row replace a duplicate timestamp.
-                power_rows[device, at] = (device, at, output, grid)
+                power_rows[device, at] = (device, at, output, grid, window)
             if device in active and flow_start <= at <= flow_end:
                 flow_rows.append((row_id, sid, device, at, output))
         self.env.context['smartsolar_power_rows'][start, end, system_id] = list(power_rows.values())
@@ -347,7 +347,7 @@ class DashboardReaders(models.AbstractModel):
             systems[device.system_id.id][device.device_type].append(device.id)
         lookup, anchors = {}, {}
         for kind, table, expressions in (
-            ('charge_power', 'charge_power', 'bat_voltage*bat_current,pv_voltage*pv_current,bat_voltage'),
+            ('charge_power', 'charge_power', f'{RAW_BATTERY_POWER},{RAW_PV_POWER},bat_voltage'),
             ('grid_tie_inverter', 'grid_tie_inverter', 'output_power')):
             ids = devices.filtered(lambda d: d.device_type == kind).ids
             if not ids:

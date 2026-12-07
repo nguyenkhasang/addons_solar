@@ -19,32 +19,11 @@ def raw_sample_seconds(value):
     return seconds if not isinstance(value, bool) and 1 <= seconds <= 2147483647 else RAW_SAMPLE_SECONDS
 
 
-class RawSampleSchedule:
-    """Advance only after a successful commit; bus frames are never throttled."""
-    def __init__(self):
-        self.last_saved = {}
-        self.interval_seconds = RAW_SAMPLE_SECONDS
-        self.last_config_check = float('-inf')
-
-    def config_due(self, now):
-        return now - self.last_config_check >= RAW_CONFIG_REFRESH_SECONDS
-
-    def configure(self, value, now):
-        self.interval_seconds = raw_sample_seconds(value)
-        self.last_config_check = now
-
-    def due(self, device_guid, now):
-        return now - self.last_saved.get(device_guid, float('-inf')) >= self.interval_seconds
-
-    def committed(self, device_guid, now):
-        self.last_saved[device_guid] = now
-
-
 class ListenerLockLost(Exception):
     """The worker must exit and reacquire its database ownership lock."""
 
 
-def listen(system_id, stop, load_config, publish, *, connect=None,
+def listen(system_id, stop, load_config, publish, *, tick=None, connect=None,
            clock=time.monotonic, received_clock=time.time, timeout_errors=None):
     if connect is None or timeout_errors is None:
         import websocket
@@ -65,6 +44,8 @@ def listen(system_id, stop, load_config, publish, *, connect=None,
             last_by_device = dict.fromkeys(config['devices'], last_data)
             missing_devices = set()
             while not stop.is_set():
+                if tick:
+                    tick()
                 now = clock()
                 if now - last_config >= 30:
                     current = load_config()

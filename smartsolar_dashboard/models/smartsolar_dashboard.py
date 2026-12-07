@@ -10,6 +10,13 @@ from odoo.addons.smartsolar.models.telemetry_access import execute_telemetry_rea
 from .electricity_tariff import DEFAULT_RATES, electricity_bill
 
 _UTC7 = timezone(timedelta(hours=7))
+RAW_PV_POWER = "COALESCE((sample_window->'metrics'->'pv_input_w'->>'average')::double precision, pv_voltage * pv_current)"
+RAW_BATTERY_POWER = "COALESCE((sample_window->'metrics'->'battery_output_w'->>'average')::double precision, bat_voltage * bat_current)"
+
+
+def _raw_peak(metric):
+    return (f"COALESCE((sample_window->'metrics'->'{metric}'->'statistics'->>'max')"
+            f"::double precision, {metric})")
 
 
 def _to_local(dt, timezone_name='Asia/Ho_Chi_Minh'):
@@ -532,7 +539,7 @@ class SmartSolarDashboard(models.AbstractModel):
         tz = self._get_safe_timezone(system_id)
         sql = f"""
             SELECT EXTRACT(HOUR FROM timezone('{tz}', record_date AT TIME ZONE 'UTC')) AS hour,
-                   MAX(output_power) AS max_w
+                   MAX({_raw_peak("output_power")}) AS max_w
             FROM grid_tie_inverter
             WHERE timezone('{tz}', record_date AT TIME ZONE 'UTC')::date
                   = timezone('{tz}', NOW())::date {sys_filter}
@@ -553,7 +560,7 @@ class SmartSolarDashboard(models.AbstractModel):
         Keep raw observation times rather than hourly averages or device maxima.
         """
         table, kind, expression = {
-            'pv': ('charge_power', 'charge_power', 'pv_voltage * pv_current'),
+            'pv': ('charge_power', 'charge_power', RAW_PV_POWER),
             'load': ('grid_tie_inverter', 'grid_tie_inverter', 'output_power + limiter_power'),
         }[metric]
         self.env.flush_all()
@@ -566,6 +573,13 @@ class SmartSolarDashboard(models.AbstractModel):
         devices = [row[0] for row in self.env.cr.fetchall()]
         if not devices:
             return {'time': None, 'power_w': None}
+        observed_at = 'r.record_date'
+        if len(devices) == 1:
+            peak_metric = 'pv_input_w' if metric == 'pv' else 'load_power'
+            observed_at = (f"COALESCE((sample_window->'metrics'->'{peak_metric}'->'statistics'->>'max_at')"
+                           "::timestamp, r.record_date)")
+            expression = (f"COALESCE((sample_window->'metrics'->'{peak_metric}'->'statistics'->>'max')"
+                          f"::double precision, {expression})")
         tz = self._get_safe_timezone(system_id)
         samples_sql = f"""
             WITH bounds AS (
@@ -573,7 +587,7 @@ class SmartSolarDashboard(models.AbstractModel):
                            date_trunc('day', timezone('{tz}', NOW())))) AS start_at,
                        NOW() AT TIME ZONE 'UTC' AS end_at
             ), samples AS (
-                SELECT r.id, r.device_id, r.record_date, {expression} AS watts
+                SELECT r.id, r.device_id, {observed_at} AS record_date, {expression} AS watts
                   FROM {table} r CROSS JOIN bounds b
                  WHERE r.device_id = ANY(%s)
                    AND r.record_date >= b.start_at AND r.record_date <= b.end_at
@@ -702,7 +716,7 @@ class SmartSolarDashboard(models.AbstractModel):
                 SELECT
                     timezone('{tz}', record_date AT TIME ZONE 'UTC')::date AS day,
                     EXTRACT(HOUR FROM timezone('{tz}', record_date AT TIME ZONE 'UTC'))::int AS hour,
-                    AVG(pv_voltage * pv_current) AS avg_w
+                    AVG({RAW_PV_POWER}) AS avg_w
                 FROM charge_power
                 WHERE record_date >= %s AND record_date < %s {sys_filter}
                 GROUP BY day, hour ORDER BY day, hour
@@ -924,7 +938,7 @@ class SmartSolarDashboard(models.AbstractModel):
             params.append([int(d) for d in device_ids])
         sql = f"""
             SELECT {cfg['truncate_expr']} AS bucket,
-                   AVG(charge_power), MAX(charge_power),
+                   AVG(charge_power), MAX({_raw_peak("charge_power")}),
                    AVG(pv_voltage), AVG(bat_voltage),
                    AVG(pv_current), AVG(bat_current),
                    AVG(temperature)
@@ -998,7 +1012,7 @@ class SmartSolarDashboard(models.AbstractModel):
             params.append([int(d) for d in device_ids])
         sql = f"""
             SELECT {cfg['truncate_expr']} AS bucket,
-                   AVG(output_power), MAX(output_power),
+                   AVG(output_power), MAX({_raw_peak("output_power")}),
                    AVG(total_power),
                    AVG(ac_voltage), AVG(dc_voltage),
                    AVG(temperature), AVG(limiter_power)
@@ -1078,8 +1092,8 @@ class SmartSolarDashboard(models.AbstractModel):
                   LEFT JOIN LATERAL (
                     SELECT COUNT(dc) AS n, SUM(dc) AS dc, SUM(pv) AS pv,
                            AVG(voltage) AS voltage, MAX(skew) AS skew FROM (
-                        SELECT DISTINCT ON (device_id) bat_voltage*bat_current AS dc,
-                               pv_voltage*pv_current AS pv, bat_voltage AS voltage,
+                        SELECT DISTINCT ON (device_id) {RAW_BATTERY_POWER} AS dc,
+                               {RAW_PV_POWER} AS pv, bat_voltage AS voltage,
                                ABS(EXTRACT(EPOCH FROM(record_date-a.record_date))) AS skew
                           FROM charge_power WHERE device_id=ANY(d.chargers)
                            AND bat_voltage > 0
@@ -1109,7 +1123,7 @@ class SmartSolarDashboard(models.AbstractModel):
                    CASE WHEN COUNT(*)=1 THEN MAX(net_current) END,
                    SUM(paired_count), SUM(sample_count), MAX(skew)
               FROM per_system GROUP BY bucket ORDER BY bucket
-        """.format(scope=scope, bucket=bucket)
+        """.format(scope=scope, bucket=bucket, RAW_BATTERY_POWER=RAW_BATTERY_POWER, RAW_PV_POWER=RAW_PV_POWER)
         execute_telemetry_read(self.env, sql, params)
         rows = self.env.cr.fetchall()
         number = lambda value: round(float(value), 3) if value is not None else None
@@ -1242,10 +1256,10 @@ class SmartSolarDashboard(models.AbstractModel):
             params.append([int(d) for d in device_ids])
         sql = f"""
             SELECT {cfg['truncate_expr']} AS bucket,
-                   AVG(pv_voltage * pv_current) AS pv_input,
-                   AVG(bat_voltage * bat_current) AS charge_pwr,
-                   CASE WHEN AVG(pv_voltage * pv_current) > 0
-                        THEN AVG(bat_voltage * bat_current) / AVG(pv_voltage * pv_current) * 100
+                   AVG({RAW_PV_POWER}) AS pv_input,
+                   AVG({RAW_BATTERY_POWER}) AS charge_pwr,
+                   CASE WHEN AVG({RAW_PV_POWER}) > 0
+                        THEN AVG({RAW_BATTERY_POWER}) / AVG({RAW_PV_POWER}) * 100
                         ELSE NULL END AS efficiency
             FROM charge_power
             WHERE record_date >= %s AND record_date < %s {filters}
@@ -1805,7 +1819,7 @@ class SmartSolarDashboard(models.AbstractModel):
             filters = ' AND system_id = %s'
             params.append(int(system_id))
         execute_telemetry_read(self.env, """
-            SELECT DISTINCT ON(device_id,record_date) device_id,record_date,output_power,limiter_power
+            SELECT DISTINCT ON(device_id,record_date) device_id,record_date,output_power,limiter_power,sample_window
               FROM grid_tie_inverter WHERE record_date >= %s AND record_date <= %s
                AND device_id IS NOT NULL {filters} ORDER BY device_id,record_date,id DESC
         """.format(filters=filters),params)
@@ -1814,9 +1828,10 @@ class SmartSolarDashboard(models.AbstractModel):
     def _distribution_power_estimate(self, start, end, system_id=None):
         """Integrate both AC branches on the same valid segments; max gap 300 s."""
         from math import isfinite
+        from odoo.addons.smartsolar.models.summary_math import window_energy
         raw = defaultdict(list)
-        for dev,at,output,grid in self._read_distribution_power_rows(start, end, system_id):
-            raw[dev].append((at,output,grid))
+        for dev, at, output, grid, window in self._read_distribution_power_rows(start, end, system_id):
+            raw[dev].append((at, output, grid, window))
         retained = defaultdict(list)
         if (end-start).total_seconds() > 31*86400:
             domain=[('bucket_type','=','day'),('quality_version','=',4),('bucket_start','>=',start),('bucket_start','<',end)]
@@ -1836,9 +1851,19 @@ class SmartSolarDashboard(models.AbstractModel):
         energies=[0.0,0.0];covered=0.0;sources=set()
         def integrate(rows,left,right):
             energy=[0.0,0.0];seconds=0.0
+            for _at, _output, _grid, window in rows:
+                if not window:
+                    continue
+                output_energy, coverage = window_energy(window, 'paired_output_power', left, right)
+                grid_energy, _coverage = window_energy(window, 'paired_limiter_power', left, right)
+                energy[0] += max(0.0, output_energy)
+                energy[1] += max(0.0, grid_energy)
+                seconds += coverage
             for before,after in zip(rows,rows[1:]):
+                if before[3] or after[3]:
+                    continue
                 dt=(after[0]-before[0]).total_seconds()
-                if not 0 < dt <= 300 or not all(value is not None and isfinite(float(value)) for value in before[1:]+after[1:]):
+                if not 0 < dt <= 300 or not all(value is not None and isfinite(float(value)) for value in before[1:3]+after[1:3]):
                     continue
                 lo,hi=max(left,before[0]),min(right,after[0]);span=(hi-lo).total_seconds()
                 if span <= 0:continue

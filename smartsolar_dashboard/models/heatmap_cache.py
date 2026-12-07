@@ -4,13 +4,14 @@ from datetime import timedelta
 
 from odoo import api, fields, models
 from odoo.addons.smartsolar.models.telemetry_access import execute_telemetry_read
+from .smartsolar_dashboard import RAW_PV_POWER
 
 
 HOUR = timedelta(hours=1)
 CACHE_WINDOW = timedelta(days=31)
 SOURCES = {
     'grid_tie_inverter': ('output_power', 'COALESCE(output_power,0)+COALESCE(limiter_power,0)'),
-    'charge_power': ('pv_voltage*pv_current', 'NULL::double precision'),
+    'charge_power': (RAW_PV_POWER, 'NULL::double precision'),
 }
 
 

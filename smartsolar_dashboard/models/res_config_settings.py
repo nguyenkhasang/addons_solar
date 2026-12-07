@@ -10,8 +10,8 @@ class ResConfigSettings(models.TransientModel):
     smartsolar_raw_sample_seconds = fields.Integer(
         string='Chu kỳ lưu raw (giây)',
         config_parameter='smartsolar.raw_sample_seconds', default=10,
-        help='Khoảng cách tối thiểu giữa hai mẫu raw của mỗi thiết bị. '
-             'Giá trị lớn hơn lưu ít mẫu hơn; realtime vẫn cập nhật theo từng message.',
+        help='Độ dài cửa sổ gom mẫu lịch sử của từng MPPT và inverter. '
+             'Biểu đồ Trực tiếp vẫn nhận từng bản tin.',
     )
 
     @api.constrains('smartsolar_raw_sample_seconds')

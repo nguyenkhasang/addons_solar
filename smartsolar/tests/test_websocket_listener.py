@@ -178,45 +178,59 @@ class TestWebsocketListener(TestCase):
         self.assertFalse(SmartSolarDevice._send_mqsolar_realtime(fake, {}))
         self.assertEqual(len(sent), 1)
 
-    def test_raw_schedule_throttles_per_device_but_does_not_drop_live_frames(self):
-        from ..services.websocket_listener import RawSampleSchedule
-        schedule = RawSampleSchedule()
-        saved, live = [], []
-        for second in range(11):
-            for device in ['a', 'b']:
-                live.append((device, second))
-                if schedule.due(device, second):
-                    saved.append((device, second))
-                    schedule.committed(device, second)
-        self.assertEqual(len(live), 22)
-        self.assertEqual(saved, [(d, s) for s in [0, 10] for d in ['a', 'b']])
+    def test_history_window_preserves_peak_and_time_weighted_energy(self):
+        from ..services.raw_windows import RawWindowSampler
+        sampler = RawWindowSampler()
+        sampler.configure(20, 0)
+        for second in range(21):
+            for device in ('a', 'b'):
+                sampler.add(device, {'_received_at': second, 'payload': {
+                    'output_power': 1000 if 4 <= second < 6 else 0,
+                    'limiter_power': 20, 'limiter_total': 7 + second,
+                }}, 'grid_tie_inverter')
+        for device in ('a', 'b'):
+            frame, window = sampler.peek(device)
+            metric = window['metrics']['output_power']
+            self.assertEqual(window['sample_count'], 20)
+            self.assertEqual(window['covered_seconds'], 20)
+            self.assertEqual(metric['statistics']['max'], 1000)
+            self.assertEqual(metric['statistics']['max_at'], '1970-01-01T00:00:04')
+            self.assertEqual(frame['payload']['output_power'], 100)
+            self.assertEqual(frame['payload']['limiter_total'], 26)
+            self.assertAlmostEqual(metric['energy_kwh'] * 1000, 0.5555555556)
+            self.assertEqual(sampler.peek(device), (frame, window))  # retry before commit
+            sampler.committed(device)
+            self.assertIsNone(sampler.peek(device))
 
-    def test_failed_commit_remains_due_for_retry(self):
-        from ..services.websocket_listener import RawSampleSchedule
-        schedule = RawSampleSchedule()
-        self.assertTrue(schedule.due('a', 0))
-        self.assertTrue(schedule.due('a', 1))  # prior transaction failed: no committed()
-        schedule.committed('a', 1)
-        self.assertFalse(schedule.due('a', 10.999))
-        self.assertTrue(schedule.due('a', 11))
-        self.assertTrue(schedule.due('b', 1))
+    def test_history_window_skips_gaps_and_flushes_without_another_frame(self):
+        from ..services.raw_windows import RawWindowSampler
+        sampler = RawWindowSampler()
+        for second in (0, 1, 25, 26):
+            sampler.add('a', {'_received_at': second, 'payload': {'charge_power': 360}}, 'charge_power')
+        self.assertEqual(sampler.peek('a')[1]['covered_seconds'], 1)
+        sampler.committed('a')
+        sampler.close_due(40)
+        window = sampler.peek('a')[1]
+        self.assertEqual(window['sample_count'], 2)
+        self.assertEqual(window['coverage_pct'], 10)
+        self.assertAlmostEqual(window['metrics']['charge_power']['energy_kwh'], 0.0001)
 
-    def test_raw_configuration_changes_without_resetting_committed_slots(self):
-        from ..services.websocket_listener import RawSampleSchedule
-        schedule = RawSampleSchedule()
-        self.assertTrue(schedule.config_due(0))
-        schedule.configure('20', 0)
-        schedule.committed('a', 0)
-        self.assertFalse(schedule.config_due(4.999))
-        self.assertTrue(schedule.config_due(5))
-        self.assertFalse(schedule.due('a', 19.999))
-        self.assertTrue(schedule.due('a', 20))
-        schedule.configure('3', 5)
-        self.assertTrue(schedule.due('a', 5))
-        schedule.configure('30', 6)
-        self.assertFalse(schedule.due('a', 29.999))
-        self.assertTrue(schedule.due('a', 30))
-        self.assertTrue(schedule.due('b', 6))
+    def test_raw_configuration_changes_at_next_window_without_overlap(self):
+        from ..services.raw_windows import RawWindowSampler
+        sampler = RawWindowSampler()
+        self.assertTrue(sampler.config_due(0))
+        sampler.configure(10, 0)
+        self.assertFalse(sampler.config_due(4.999))
+        self.assertTrue(sampler.config_due(5))
+        for second in range(31):
+            if second == 5:
+                sampler.configure(20, second)
+            sampler.add('a', {'_received_at': second, 'payload': {'charge_power': 1}}, 'charge_power')
+        first = sampler.peek('a')[1]
+        sampler.committed('a')
+        second = sampler.peek('a')[1]
+        self.assertEqual((first['start'], first['end'], first['interval_seconds']), (0, 10, 10))
+        self.assertEqual((second['start'], second['end'], second['interval_seconds']), (10, 30, 20))
 
     def test_invalid_external_raw_parameter_falls_back_to_ten_seconds(self):
         from ..services.websocket_listener import raw_sample_seconds

@@ -93,7 +93,7 @@ class ChargePowerSummary(models.Model):
                    AND device_id IS NOT NULL
             ), source_rows AS (
                 SELECT r.id, r.record_date, r.device_id, r.system_id, r.device_guid,
-                       r.is_online, r.sample_interval_seconds, r.pv_voltage, r.pv_current,
+                       r.is_online, r.sample_interval_seconds, r.sample_window, r.pv_voltage, r.pv_current,
                        r.bat_voltage, r.bat_current, r.charge_power,
                        r.total_kwh, r.temperature
                   FROM charge_power r
@@ -101,7 +101,7 @@ class ChargePowerSummary(models.Model):
                    AND r.device_id IS NOT NULL
                 UNION ALL
                 SELECT p.id, p.record_date, p.device_id, p.system_id, p.device_guid,
-                       p.is_online, p.sample_interval_seconds, p.pv_voltage, p.pv_current,
+                       p.is_online, p.sample_interval_seconds, p.sample_window, p.pv_voltage, p.pv_current,
                        p.bat_voltage, p.bat_current, p.charge_power,
                        p.total_kwh, p.temperature
                   FROM active_devices d
@@ -137,15 +137,17 @@ class ChargePowerSummary(models.Model):
                 COUNT(*),
                 LEAST(
                     SUM(CASE WHEN is_online THEN
-                        COALESCE(NULLIF(sample_interval_seconds, 0), %s) ELSE 0 END)
+                        COALESCE((sample_window->>'covered_seconds')::double precision,
+                                 NULLIF(sample_interval_seconds, 0), %s) ELSE 0 END)
                     / 3600.0 * 100.0,
                     100.0
                 ),
                 %s,
-                AVG(pv_voltage), MAX(pv_voltage), AVG(pv_current),
-                AVG(pv_voltage * pv_current),
+                AVG(pv_voltage), MAX(COALESCE((sample_window#>>'{metrics,pv_voltage,statistics,max}')::double precision, pv_voltage)), AVG(pv_current),
+                AVG(COALESCE((sample_window#>>'{metrics,pv_input_w,average}')::double precision,
+                             pv_voltage * pv_current)),
                 AVG(bat_voltage), MIN(NULLIF(bat_voltage, 0)), AVG(bat_current),
-                AVG(charge_power), MAX(charge_power),
+                AVG(charge_power), MAX(COALESCE((sample_window#>>'{metrics,charge_power,statistics,max}')::double precision, charge_power)),
                 COALESCE(SUM(CASE
                     WHEN total_kwh IS NULL OR previous_total_kwh IS NULL THEN 0
                     WHEN total_kwh >= previous_total_kwh THEN total_kwh - previous_total_kwh
@@ -157,7 +159,7 @@ class ChargePowerSummary(models.Model):
                     WHERE previous_total_kwh IS NOT NULL
                       AND total_kwh < previous_total_kwh
                 ),
-                AVG(temperature), MAX(temperature),
+                AVG(temperature), MAX(COALESCE((sample_window#>>'{metrics,temperature,statistics,max}')::double precision, temperature)),
                 1, 1, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
             FROM ordered
             LEFT JOIN (SELECT id AS system_id, company_id FROM smartsolar_system) systems USING (system_id)

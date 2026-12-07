@@ -137,12 +137,13 @@ class SmartSolarDevice(models.Model):
         row = self.env.cr.fetchone()
         return raw_sample_seconds(row[0] if row else None)
 
-    def _save_mqsolar_raw_sample(self, raw_data):
+    def _save_mqsolar_raw_sample(self, raw_data, sample_window=None):
         """Guard against fast replay/restart using the last committed device sample."""
         from datetime import datetime, timedelta, timezone
         from ..services.websocket_listener import raw_sample_seconds
         self.ensure_one()
-        interval = (raw_sample_seconds(self.env.context['smartsolar_sample_interval_seconds'])
+        interval = sample_window['interval_seconds'] if sample_window else (
+                    raw_sample_seconds(self.env.context['smartsolar_sample_interval_seconds'])
                     if 'smartsolar_sample_interval_seconds' in self.env.context
                     else self._get_raw_sample_interval_seconds())
         kind = detect_mqsolar_device_type(raw_data) or self.device_type
@@ -155,9 +156,15 @@ class SmartSolarDevice(models.Model):
             return False
         previous = self.env[model].search([('device_id', '=', self.id)],
                                           order='record_date desc, id desc', limit=1)
-        if previous and at - previous.record_date < timedelta(seconds=interval):
-            return False
-        if not self.with_context(smartsolar_sample_interval_seconds=interval)._sync_data_from_mqsolar_message(raw_data):
+        if previous:
+            if sample_window:
+                old_window = previous.sample_window
+                if at <= previous.record_date or (old_window and sample_window['start'] < old_window['end']):
+                    return False
+            elif at - previous.record_date < timedelta(seconds=interval):
+                return False
+        if not self.with_context(smartsolar_sample_interval_seconds=interval,
+                                 smartsolar_sample_window=sample_window)._sync_data_from_mqsolar_message(raw_data):
             raise ValueError('Raw sample rejected')
         return True
 
@@ -169,8 +176,8 @@ class SmartSolarDevice(models.Model):
         if not api_data or target_type not in ('charge_power', 'grid_tie_inverter'):
             return False
         payload = self._build_realtime_payload(api_data, target_type)
-        if raw_data.get('_sample_saved'):
-            payload['persisted_at'] = payload['label']
+        if raw_data.get('_persisted_label'):
+            payload['persisted_at'] = raw_data['_persisted_label']
         self.env['bus.bus']._sendone(f'smartsolar.realtime.{self.system_id.id}', 'smartsolar_data', payload)
         return True
 
