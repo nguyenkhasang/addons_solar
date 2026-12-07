@@ -86,7 +86,7 @@ class SmartSolarEnvironmentSummary(models.Model):
 
         self.env.cr.execute("""
             WITH raw_local AS (
-                SELECT e.*,
+                SELECT e.*, s.company_id AS system_company_id,
                        timezone(
                            'UTC',
                            timezone(
@@ -122,7 +122,7 @@ class SmartSolarEnvironmentSummary(models.Model):
                    AND local_bucket_start < local_today_start
             )
             INSERT INTO smartsolar_environment_summary (
-                bucket_start, bucket_type, system_id,
+                bucket_start, bucket_type, system_id, company_id,
                 sample_count, aggregation_version,
                 temp_avg, temp_max, humidity_avg,
                 cloud_cover_avg, cloud_cover_max,
@@ -134,6 +134,7 @@ class SmartSolarEnvironmentSummary(models.Model):
                 local_bucket_start,
                 'day'::varchar,
                 system_id,
+                system_company_id,
                 COUNT(*),
                 %s,
                 AVG(temperature_2m), MAX(temperature_2m), AVG(relative_humidity_2m),
@@ -142,8 +143,9 @@ class SmartSolarEnvironmentSummary(models.Model):
                 MAX(shortwave_radiation_sum), MAX(uv_index_max), MAX(sunshine_duration),
                 1, 1, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
             FROM completed_days
-            GROUP BY local_bucket_start, system_id
+            GROUP BY local_bucket_start, system_id, system_company_id
             ON CONFLICT (bucket_start, bucket_type, system_id) DO UPDATE SET
+                company_id = EXCLUDED.company_id,
                 sample_count = EXCLUDED.sample_count,
                 aggregation_version = EXCLUDED.aggregation_version,
                 temp_avg = EXCLUDED.temp_avg,

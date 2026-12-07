@@ -4,6 +4,7 @@ import math
 
 VERSION = 4
 MAX_GAP_SECONDS = 300
+COUNTER_STALL_TOLERANCE_KWH = 0.002
 METRICS = {
     'grid_tie_inverter': {
         'output_power': 'output_power', 'grid_import_power': 'limiter_power',
@@ -91,7 +92,9 @@ def calculate(rows, table, start, end):
             delta += step
         invalid = len(inside) - len(readings)
         constant = bool(readings) and min(readings) == max(readings)
-        nonzero_power = any(abs(metric_value(row, METRICS[table][power_key]) or 0) > 1 for row in inside)
+        estimated_energy = power[power_key]['value']
+        stalled = (constant and not delta and estimated_energy is not None
+                   and estimated_energy > COUNTER_STALL_TOLERANCE_KWH)
         quality[field] = {'valid_samples': len(readings), 'invalid_samples': invalid,
                           'ambiguous_zero_samples': sum(row.get(field) == 0 and
                               (row.get('counter_validity') or {}).get(field) is not True for row in inside),
@@ -99,8 +102,8 @@ def calculate(rows, table, start, end):
                           'max': max(readings) if readings else None,
                           'constant': constant, 'reset_count': resets,
                           'reset_interpretation': 'assumed_on_decrease' if resets else None,
-                          'stalled_with_power': constant and nonzero_power,
-                          'reliable': bool(readings) and not invalid and not (constant and nonzero_power)}
+                          'stalled_with_power': stalled,
+                          'reliable': bool(readings) and not invalid and not stalled}
         counters[field] = {'energy': delta, 'first': readings[0] if readings else None,
                            'last': readings[-1] if readings else None, 'resets': resets}
     return {'power_energy': power, 'metric_extrema': extrema, 'metric_statistics': statistics,

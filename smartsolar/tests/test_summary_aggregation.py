@@ -3,9 +3,12 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from unittest.mock import patch
 
+from psycopg2.errors import SerializationFailure
+
 from odoo import fields
 from odoo.tests import TransactionCase, tagged
 
+from ..models.summary_math import calculate
 from ..models.utils import mqsolar_message_to_legacy_api_data
 
 
@@ -190,6 +193,39 @@ class TestSummaryAggregation(TransactionCase):
                 with self.env.cr.savepoint():
                     self.env['smartsolar.system']._cron_aggregate_hourly()
         self.assertEqual(icp.get_param(key), original)
+
+    def test_heartbeat_conflict_keeps_completed_summary_and_checkpoint(self):
+        now = fields.Datetime.now()
+        hour = now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=1)
+        self._create_gti(hour + timedelta(minutes=1), 10.0)
+        system_model = self.env['smartsolar.system']
+        with patch.object(type(system_model), '_update_summary_heartbeats',
+                          side_effect=SerializationFailure('concurrent device write')):
+            with patch.object(fields.Datetime, 'now', return_value=now):
+                self.assertTrue(system_model._cron_aggregate_hourly())
+        self.assertTrue(self.env['grid.tie.inverter.summary'].search_count([
+            ('device_id', '=', self.device.id), ('bucket_type', '=', 'hour'),
+            ('bucket_start', '=', hour),
+        ]))
+        checkpoint = self.env['ir.config_parameter'].sudo().get_param(
+            'smartsolar.summary_hourly_last_success')
+        self.assertEqual(fields.Datetime.to_datetime(checkpoint), now)
+
+    def test_stall_requires_energy_above_counter_tolerance(self):
+        start = datetime(2026, 10, 16, 6)
+        end = start + timedelta(minutes=2)
+        rows = [
+            {'id': i, 'record_date': start + timedelta(minutes=i),
+             'charge_power': 30, 'total_kwh': 10}
+            for i in range(3)
+        ]
+        result = calculate(rows, 'charge_power', start, end)
+        self.assertTrue(result['counter_quality']['total_kwh']['reliable'])
+        for row in rows:
+            row['charge_power'] = 300
+        result = calculate(rows, 'charge_power', start, end)
+        self.assertTrue(result['counter_quality']['total_kwh']['stalled_with_power'])
+        self.assertFalse(result['counter_quality']['total_kwh']['reliable'])
 
     def test_hourly_cron_catches_up_beyond_normal_buffer(self):
         hour = (fields.Datetime.now().replace(minute=0, second=0, microsecond=0)

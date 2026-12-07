@@ -6,6 +6,7 @@ import logging
 import math
 import time
 import pytz
+from psycopg2.errors import SerializationFailure
 
 from odoo import models, fields, api, _
 from odoo.exceptions import ValidationError
@@ -301,7 +302,13 @@ class SmartSolarSystem(models.Model):
         # Let the cron transaction fail if any source cannot be aggregated.
         self.env['charge.power.summary']._aggregate_hourly(hours)
         self.env['grid.tie.inverter.summary']._aggregate_hourly(hours)
-        self._update_summary_heartbeats(started - timedelta(hours=hours + 1))
+        try:
+            with self.env.cr.savepoint():
+                self._update_summary_heartbeats(started - timedelta(hours=hours + 1))
+        except SerializationFailure:
+            # Live ingestion can update the same device. The heartbeat is display
+            # metadata and can catch up on the next run.
+            _logger.warning('Deferred summary heartbeat update due to concurrent device writes')
         self.env['ir.config_parameter'].sudo().set_param(key, started)
         return True
 
