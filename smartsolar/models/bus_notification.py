@@ -12,9 +12,10 @@ class SmartSolarBusNotification(models.Model):
     notification_type = fields.Char(string='Loại thông báo', readonly=True)
     channel_label = fields.Char(string='Kênh', readonly=True)
     message_bytes = fields.Integer(string='Dung lượng (byte)', readonly=True)
+    payload_json = fields.Text(string='Nội dung (JSON)', readonly=True)
 
     def init(self):
-        # Keep the message payload and private channel addresses out of the ORM.
+        # Project only known SmartSolar payloads and keep private channels masked.
         self.env.cr.execute("""
             CREATE OR REPLACE VIEW smartsolar_bus_notification AS
             SELECT id,
@@ -27,6 +28,11 @@ class SmartSolarBusNotification(models.Model):
                            THEN 'Kênh bản ghi'
                        ELSE 'Kênh nội bộ'
                    END AS channel_label,
-                   octet_length(message) AS message_bytes
+                   octet_length(message) AS message_bytes,
+                   CASE
+                       WHEN channel::json ->> 1 ~ '^smartsolar[.]realtime[.][0-9]+$'
+                        AND message::json ->> 'type' IN ('smartsolar_data', 'smartsolar_bms')
+                           THEN jsonb_pretty((message::json -> 'payload')::jsonb)
+                   END AS payload_json
               FROM bus_bus
         """)

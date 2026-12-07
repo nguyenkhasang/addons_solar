@@ -25,6 +25,13 @@
                         <field name="channel_label"/>
                         <field name="message_bytes"/>
                     </group>
+                    <group string="Nội dung thông báo">
+                        <field name="payload_json" nolabel="1" colspan="2" class="font-monospace text-break"
+                               invisible="not payload_json"/>
+                        <div class="text-muted" colspan="2" invisible="payload_json">
+                            Chỉ hiển thị nội dung dữ liệu thiết bị và pin Smart Solar.
+                        </div>
+                    </group>
                 </sheet>
             </form>
         </field>
