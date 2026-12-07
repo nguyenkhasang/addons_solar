@@ -118,7 +118,7 @@ class ChargePowerSummary(models.Model):
                   FROM source_rows
             )
             INSERT INTO charge_power_summary (
-                bucket_start, bucket_type, device_id, system_id, device_guid,
+                bucket_start, bucket_type, device_id, system_id, company_id, device_guid,
                 sample_count, online_ratio, aggregation_version,
                 pv_voltage_avg, pv_voltage_max, pv_current_avg, pv_input_power_avg,
                 bat_voltage_avg, bat_voltage_min, bat_current_avg,
@@ -132,6 +132,7 @@ class ChargePowerSummary(models.Model):
                 'hour'::varchar,
                 device_id,
                 (ARRAY_AGG(system_id ORDER BY record_date DESC, id DESC))[1],
+                (ARRAY_AGG(company_id ORDER BY record_date DESC, id DESC))[1],
                 (ARRAY_AGG(device_guid ORDER BY record_date DESC, id DESC))[1],
                 COUNT(*),
                 LEAST(
@@ -159,10 +160,12 @@ class ChargePowerSummary(models.Model):
                 AVG(temperature), MAX(temperature),
                 1, 1, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
             FROM ordered
+            LEFT JOIN (SELECT id AS system_id, company_id FROM smartsolar_system) systems USING (system_id)
             WHERE record_date >= %s AND record_date < %s
             GROUP BY date_trunc('hour', record_date), device_id
             ON CONFLICT (bucket_start, bucket_type, device_id) DO UPDATE SET
                 system_id = EXCLUDED.system_id,
+                company_id = EXCLUDED.company_id,
                 device_guid = EXCLUDED.device_guid,
                 sample_count = EXCLUDED.sample_count,
                 online_ratio = EXCLUDED.online_ratio,
@@ -207,7 +210,7 @@ class ChargePowerSummary(models.Model):
         # Upsert rebuilt days without deleting retained history outside the window.
         self.env.cr.execute("""
             WITH hourly_local AS (
-                SELECT h.*,
+                SELECT h.*, s.company_id AS system_company_id,
                        timezone(
                            'UTC',
                            timezone(
@@ -257,7 +260,7 @@ class ChargePowerSummary(models.Model):
                    AND local_bucket_start < local_today_start
             )
             INSERT INTO charge_power_summary (
-                bucket_start, bucket_type, device_id, system_id, device_guid,
+                bucket_start, bucket_type, device_id, system_id, company_id, device_guid,
                 sample_count, online_ratio, aggregation_version,
                 pv_voltage_avg, pv_voltage_max, pv_current_avg, pv_input_power_avg,
                 bat_voltage_avg, bat_voltage_min, bat_current_avg,
@@ -271,6 +274,7 @@ class ChargePowerSummary(models.Model):
                 'day'::varchar,
                 device_id,
                 (ARRAY_AGG(system_id ORDER BY bucket_start DESC))[1],
+                (ARRAY_AGG(system_company_id ORDER BY bucket_start DESC))[1],
                 (ARRAY_AGG(device_guid ORDER BY bucket_start DESC))[1],
                 SUM(sample_count),
                 LEAST(
@@ -300,6 +304,7 @@ class ChargePowerSummary(models.Model):
             GROUP BY local_bucket_start, device_id
             ON CONFLICT (bucket_start, bucket_type, device_id) DO UPDATE SET
                 system_id = EXCLUDED.system_id,
+                company_id = EXCLUDED.company_id,
                 device_guid = EXCLUDED.device_guid,
                 sample_count = EXCLUDED.sample_count,
                 online_ratio = EXCLUDED.online_ratio,

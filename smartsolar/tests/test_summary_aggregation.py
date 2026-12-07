@@ -78,6 +78,7 @@ class TestSummaryAggregation(TransactionCase):
         ])
         self.assertEqual(len(summary), 1)
         self.assertAlmostEqual(summary.energy_kwh, 7.0, places=3)
+        self.assertEqual(summary.company_id, self.system.company_id)
         self.assertEqual(summary.energy_total_start, 100.0)
         self.assertEqual(summary.energy_total_end, 5.0)
         self.assertEqual(summary.counter_reset_count, 1)
@@ -177,6 +178,7 @@ class TestSummaryAggregation(TransactionCase):
                 ])
                 self.assertEqual(len(summary), 1)
                 self.assertAlmostEqual(summary.online_ratio, 150.0 / 24, places=3)
+                self.assertEqual(summary.company_id, self.system.company_id)
 
     def test_failed_hourly_run_propagates_and_keeps_checkpoint(self):
         icp = self.env['ir.config_parameter'].sudo()
@@ -254,5 +256,6 @@ class TestSummaryAggregation(TransactionCase):
         record = self.env['charge.power.summary'].search([
             ('device_id', '=', self.device.id), ('bucket_type', '=', 'hour'), ('bucket_start', '=', hour)])
         self.assertAlmostEqual(record.energy_kwh, 3)
+        self.assertEqual(record.company_id, self.system.company_id)
         self.assertEqual(record.counter_reset_count, 1)
         self.assertEqual(record.counter_quality['total_kwh']['invalid_samples'], 1)
