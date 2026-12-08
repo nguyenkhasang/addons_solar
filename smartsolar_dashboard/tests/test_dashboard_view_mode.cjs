@@ -18,11 +18,32 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
     let app;
     try {
         win.eval(fs.readFileSync(path.join(odoo, 'addons/web/static/lib/owl/owl.js'), 'utf8'));
+        const renderFrame = win.requestAnimationFrame.bind(win);
+        const motion = new win.EventTarget();
+        motion.matches = false;
+        const sceneFrames = new Map();
+        let frameId = 0;
+        let time = 0;
+        const animateFrame = () => {
+            time += 50;
+            const callbacks = [...sceneFrames.values()];
+            sceneFrames.clear();
+            callbacks.forEach(callback => callback(time));
+        };
         Object.assign(win, {
             Component: win.owl.Component,
             useState: win.owl.useState,
+            useRef: win.owl.useRef,
+            useEffect: win.owl.useEffect,
             onMounted: win.owl.onMounted,
+            onPatched: win.owl.onPatched,
             onWillUnmount: win.owl.onWillUnmount,
+            matchMedia: () => motion,
+            requestAnimationFrame: callback => {
+                sceneFrames.set(++frameId, callback);
+                return frameId;
+            },
+            cancelAnimationFrame: id => sceneFrames.delete(id),
             registry: { category: () => ({ add() {} }) },
             BmsHistory: class {},
         });
@@ -68,7 +89,7 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
         app = new win.owl.App(Fixture, { templates });
         const fixture = await app.mount(win.document.querySelector('main'));
         const query = selector => win.document.querySelector(selector);
-        const tick = () => new Promise(resolve => win.requestAnimationFrame(() => win.requestAnimationFrame(resolve)));
+        const tick = () => new Promise(resolve => renderFrame(() => renderFrame(resolve)));
         const card = fixture._overviewComponent;
 
         assert(query('.ss_overview_diagram'));
@@ -88,23 +109,51 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
         assert.match(query('.ss_3d_metrics .ss_3d_inverter dd').textContent, /200/);
         assert.match(query('.ss_3d_metrics .ss_3d_home dd').textContent, /213/);
         assert.match(query('.ss_3d_metrics .ss_3d_battery dt').textContent, /Sạc pin/);
-        assert(query('.ss_3d_scene .ss_3d_battery .ss_3d_pulse:not(.reverse)'));
-        const duration = source => parseFloat(
-            query(`.ss_3d_scene .ss_3d_${source} .ss_3d_pulse`).style.getPropertyValue('--ss-3d-duration')
-        );
-        const gridDuration = duration('grid');
-        assert(duration('solar') < duration('home'));
-        assert(duration('home') < gridDuration);
+        const pulse = source => query(`.ss_3d_scene .ss_3d_${source} .ss_3d_pulse`);
+        const speed = source => Number(pulse(source).dataset.flowSpeed);
+        const offset = source => Number(pulse(source).getAttribute('stroke-dashoffset'));
+        const gridSpeed = speed('grid');
+        assert(speed('battery') > 0);
+        assert(speed('solar') > speed('home'));
+        assert(speed('home') > gridSpeed);
 
+        animateFrame();
+        let wrapped = false;
+        for (let index = 0; index < 15; index++) {
+            const before = offset('solar');
+            animateFrame();
+            const after = offset('solar');
+            wrapped ||= after > before;
+            const distance = (before - after + 25) % 25;
+            assert(Math.abs(distance - speed('solar') * .05) < 1e-6);
+        }
+        assert(wrapped, 'the dash pattern crossed a complete cycle without a jump');
+
+        const gridPulse = pulse('grid');
+        const beforeReverse = offset('grid');
         card.updateFromRealtime({ device_type: 'grid_tie_inverter', output_power: 800, limiter_power: -13 });
         await tick();
-        assert(query('.ss_3d_scene .ss_3d_grid .ss_3d_pulse.reverse'));
-        assert(query('.ss_3d_scene .ss_3d_battery .ss_3d_pulse.reverse'));
-        assert.equal(duration('grid'), gridDuration);
+        assert.equal(pulse('grid'), gridPulse);
+        assert.equal(offset('grid'), beforeReverse);
+        assert.equal(speed('grid'), -gridSpeed);
+        assert(speed('battery') < 0);
+        animateFrame();
+        assert(Math.abs(offset('grid') - beforeReverse - gridSpeed * .05) < 1e-6);
         assert.match(query('.ss_3d_metrics .ss_3d_battery dt').textContent, /Xả pin/);
+        const beforeSpeedChange = offset('grid');
         card.updateFromRealtime({ device_type: 'grid_tie_inverter', output_power: 800, limiter_power: -250 });
         await tick();
-        assert(duration('grid') < gridDuration);
+        assert(speed('grid') < -gridSpeed);
+        assert.equal(offset('grid'), beforeSpeedChange);
+        animateFrame();
+        assert(Math.abs(offset('grid') - beforeSpeedChange + speed('grid') * .05) < 1e-6);
+
+        motion.matches = true;
+        motion.dispatchEvent(new win.Event('change'));
+        assert.equal(sceneFrames.size, 0);
+        motion.matches = false;
+        motion.dispatchEvent(new win.Event('change'));
+        assert.equal(sceneFrames.size, 1);
 
         fixture.state.theme = 'light';
         fixture.state.batteries[0].timestamp = new Date(Date.now() - 15000).toISOString();
@@ -122,6 +171,7 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
         await tick();
         assert(query('.ss_overview_diagram'));
         assert(!query('.ss_3d_scene img'));
+        assert.equal(sceneFrames.size, 0);
         assert.equal(win.localStorage.getItem('smartsolar_view_mode'), '2d');
     } finally {
         app?.destroy();

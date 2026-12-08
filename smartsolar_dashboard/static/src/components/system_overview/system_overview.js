@@ -1,6 +1,8 @@
 /** @odoo-module **/
 
-import { Component, onMounted, onWillUnmount, useState } from "@odoo/owl";
+import { Component, onMounted, onPatched, onWillUnmount, useEffect, useRef, useState } from "@odoo/owl";
+
+const SCENE_DASH_PERIOD = 25; // SVG dash pattern: 1 unit of stroke followed by a 24-unit gap.
 
 export class SystemOverview extends Component {
     static template = "smartsolar.SystemOverview";
@@ -39,6 +41,7 @@ export class SystemOverview extends Component {
             home_w: 0,
             acout_w: 0,
         });
+        this._setupSceneAnimation();
         let bmsClock;
         onWillUnmount(() => clearInterval(bmsClock));
         onMounted(() => {
@@ -50,6 +53,57 @@ export class SystemOverview extends Component {
                 this.props.onUpdate(this);
             }
         });
+    }
+
+    _setupSceneAnimation() {
+        const wires = useRef("sceneWires");
+        const phaseByPath = new WeakMap();
+        let paths = [];
+        let frame = null;
+        let lastTime = null;
+        let motion;
+
+        const draw = (now) => {
+            const seconds = lastTime === null ? 0 : Math.min(now - lastTime, 50) / 1000;
+            lastTime = now;
+            for (const { path, speed } of paths) {
+                const phase = ((phaseByPath.get(path) ?? 0) + speed * seconds) % SCENE_DASH_PERIOD;
+                phaseByPath.set(path, phase);
+                path.setAttribute("stroke-dashoffset", -phase);
+            }
+            frame = requestAnimationFrame(draw);
+        };
+        const stop = () => {
+            if (frame !== null) cancelAnimationFrame(frame);
+            frame = null;
+            lastTime = null;
+        };
+        const sync = () => {
+            if (!motion || motion.matches || !wires.el) {
+                paths = [];
+                stop();
+                return;
+            }
+            paths = Array.from(wires.el.querySelectorAll(".ss_3d_pulse"), (path) => ({
+                path,
+                speed: Number(path.dataset.flowSpeed),
+            }));
+            if (!paths.length) stop();
+            else if (frame === null) frame = requestAnimationFrame(draw);
+        };
+        useEffect((scene) => {
+            if (!scene) return;
+            motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+            motion.addEventListener("change", sync);
+            sync();
+            return () => {
+                motion.removeEventListener("change", sync);
+                motion = undefined;
+                paths = [];
+                stop();
+            };
+        }, () => [wires.el]);
+        onPatched(sync);
     }
 
     _syncFromProps() {
@@ -224,12 +278,12 @@ export class SystemOverview extends Component {
     get homeActive() { return this.isPowerActive(this.diagram.home_w); }
     get gridReverse() { return (this.diagram.grid_w || 0) < 0; }
     get batReverse() { return (this.diagram.bat_flow_w || 0) < 0; }
-    sceneFlowDuration(power) {
+    sceneFlowSpeed(power, reverse) {
         const watts = Math.min(Math.abs(power), 3000);
         // A logarithmic scale keeps low-power flows visible without speeding up high-power flows too far.
         const strength = Math.log1p(watts / 25) / Math.log1p(3000 / 25);
         const speed = 8 + 76 * strength ** 1.45;
-        return `${(25 / speed).toFixed(2)}s`;
+        return reverse ? -speed : speed;
     }
 
     get sceneMetrics() {

@@ -6,7 +6,7 @@ const root=path.resolve(__dirname,'../..');
 const dom=new JSDOM('<main id="root"></main>',{runScripts:'outside-only',pretendToBeVisual:true,url:'http://localhost'});
 const w=dom.window;
 w.eval(fs.readFileSync(path.join(process.env.ODOO_PROJECT_DIR || path.join(root,'../odoo-19.0'),'addons/web/static/lib/owl/owl.js'),'utf8'));
-Object.assign(w, { Component:w.owl.Component, useState:w.owl.useState, useRef:w.owl.useRef, useEffect:w.owl.useEffect, onWillUnmount:w.owl.onWillUnmount, onMounted:w.owl.onMounted });
+Object.assign(w, { Component:w.owl.Component, useState:w.owl.useState, useRef:w.owl.useRef, useEffect:w.owl.useEffect, onWillUnmount:w.owl.onWillUnmount, onMounted:w.owl.onMounted, onPatched:w.owl.onPatched });
 w.eval(fs.readFileSync(root+'/smartsolar_dashboard/static/src/components/system_overview/system_overview.js','utf8').replace(/^import .*;$/mg,'').replace('export class SystemOverview','window.SystemOverview = class SystemOverview'));
 const b={id:1,name:'Pin test',timestamp:new Date().toISOString(),stale_seconds:10,offline_seconds:60,
  cells:Array(16).fill(3.274),soc:34,voltage:52.376,current:-3.8,power:-199.0288,

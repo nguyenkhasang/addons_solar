@@ -6,11 +6,11 @@
                 <t t-set="metrics" t-value="sceneMetrics"/>
                 <div class="ss_3d_scene">
                     <img t-att-src="props.theme === 'dark' ? '/smartsolar_dashboard/static/src/img/solar_house.webp' : '/smartsolar_dashboard/static/src/img/solar_house_light.webp'" width="1200" height="800" decoding="async" alt=""/>
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" aria-hidden="true">
+                    <svg t-ref="sceneWires" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" aria-hidden="true">
                         <t t-foreach="metrics" t-as="metric" t-key="metric.key">
                             <g t-if="metric.path" t-att-class="'ss_3d_' + metric.key">
                                 <path t-att-d="metric.path" class="ss_3d_wire" t-att-class="{ active: isPowerActive(metric.power) }"/>
-                                <path t-if="isPowerActive(metric.power)" t-att-d="metric.path" class="ss_3d_pulse" t-att-class="{ reverse: metric.reverse }" t-att-style="'--ss-3d-duration: ' + sceneFlowDuration(metric.power)"/>
+                                <path t-if="isPowerActive(metric.power)" t-att-d="metric.path" class="ss_3d_pulse" stroke-dasharray="1 24" t-att-data-flow-speed="sceneFlowSpeed(metric.power, metric.reverse)"/>
                             </g>
                         </t>
                     </svg>

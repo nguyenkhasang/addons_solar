@@ -27,7 +27,7 @@
             opacity: .85;
             filter: drop-shadow(0 0 5px var(--flow-color));
         }
-        .ss_3d_pulse { stroke: #fff; stroke-width: 5; stroke-dasharray: 1 24; }
+        .ss_3d_pulse { stroke: #fff; stroke-width: 5; }
     }
 
     .ss_3d_metrics {
@@ -80,11 +80,6 @@
     .ss_3d_inverter { --flow-color: #c9b2ff; }
     .ss_3d_home { --flow-color: #55bfff; }
     .ss_3d_battery { --flow-color: #4fe5a3; }
-
-    @media (prefers-reduced-motion: no-preference) {
-        .ss_3d_scene .ss_3d_pulse { animation: ss_3d_flow var(--ss-3d-duration) linear infinite; }
-        .ss_3d_scene .ss_3d_pulse.reverse { animation-direction: reverse; }
-    }
 }
 
 .ss_overview_3d.light .ss_3d {
@@ -97,8 +92,4 @@
     .ss_3d_inverter { --flow-color: #6545a8; }
     .ss_3d_home { --flow-color: #086ca6; }
     .ss_3d_battery { --flow-color: #097654; }
-}
-
-@keyframes ss_3d_flow {
-    to { stroke-dashoffset: -25; }
 }
