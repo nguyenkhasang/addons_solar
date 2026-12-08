@@ -63,6 +63,7 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
                 this.state = win.owl.useState({
                     viewMode: '2d',
                     inverterLive: true,
+                    chargerLive: true,
                     theme: 'dark',
                     batteries: [{ id: 1, name: 'JK BMS', timestamp: new Date().toISOString(),
                         soc: 37, stale_seconds: 10, offline_seconds: 60 }],
@@ -80,7 +81,7 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
         const viewSwitch = dashboard.querySelector('.ss_view_switch').outerHTML;
         const templates = `<templates>
             <t t-name="Fixture">${viewSwitch}
-                <SystemOverview viewMode="state.viewMode" showBms="false" inverterLive="state.inverterLive"
+                <SystemOverview viewMode="state.viewMode" showBms="false" inverterLive="state.inverterLive" chargerLive="state.chargerLive"
                     batteries="state.batteries" theme="state.theme"
                     onUpdate.bind="_onOverviewUpdate"/>
             </t>
@@ -94,7 +95,7 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
 
         assert(query('.ss_overview_diagram'));
         assert(!query('.ss_3d_scene img'));
-        card.updateFromRealtime({ device_type: 'charge_power', pv_input_power: 600, bat_voltage: 50, bat_current: 10 });
+        card.updateFromRealtime({ device_type: 'charge_power', pv_input_power: 600, pv_voltage: 76.4, bat_voltage: 50, bat_current: 10 });
         card.updateFromRealtime({ device_type: 'grid_tie_inverter', output_power: 200, limiter_power: 13 });
         query('.ss_view_switch button:last-child').click();
         await tick();
@@ -103,7 +104,8 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
         assert.equal(fixture._overviewComponent, card);
         assert(!query('.ss_overview_diagram'));
         assert.equal(query('.ss_3d_scene svg').namespaceURI, 'http://www.w3.org/2000/svg');
-        assert.equal(win.document.querySelectorAll('.ss_3d_scene .ss_3d_metrics dd:not(.ss_3d_soc)').length, 5);
+        assert.equal(win.document.querySelectorAll('.ss_3d_scene .ss_3d_metrics dt').length, 5);
+        assert.equal(query('.ss_3d_voltage').textContent.trim(), '76.4 V');
         assert.match(query('.ss_3d_scene img').getAttribute('src'), /solar_house\.webp$/);
         assert.match(query('.ss_3d_scene .ss_3d_soc').textContent, /37%/);
         assert.match(query('.ss_3d_metrics .ss_3d_inverter dd').textContent, /200/);
@@ -163,9 +165,11 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
         assert.match(query('.ss_3d_soc').getAttribute('title'), /Dữ liệu cũ/);
 
         fixture.state.inverterLive = false;
+        fixture.state.chargerLive = false;
         await tick();
         assert(!query('.ss_3d_scene .ss_3d_grid .ss_3d_pulse'));
         assert(!query('.ss_3d_scene .ss_3d_battery .ss_3d_pulse'));
+        assert.equal(query('.ss_3d_voltage').textContent.trim(), '— V');
         assert.match(query('.ss_3d_metrics .ss_3d_grid dd').textContent, /—/);
         query('.ss_view_switch button:first-child').click();
         await tick();

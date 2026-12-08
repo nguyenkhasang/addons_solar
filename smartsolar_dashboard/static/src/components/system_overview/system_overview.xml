@@ -18,6 +18,7 @@
                         <div t-foreach="metrics" t-as="metric" t-key="metric.key" t-att-class="'ss_3d_' + metric.key" t-att-title="metric.note">
                             <dt><t t-esc="metric.label"/></dt>
                             <dd><t t-esc="fmtW(metric.power)"/> <small>W</small></dd>
+                            <dd t-if="metric.key === 'solar'" class="ss_3d_voltage" aria-label="Điện áp PV"><t t-esc="fmtV(metric.voltage)"/> V</dd>
                             <t t-if="metric.key === 'battery'">
                                 <t t-set="batteries" t-value="bmsCards"/>
                                 <dd t-foreach="batteries" t-as="b" t-key="b.id" class="ss_3d_soc" t-att-title="b.name + ' · ' + b.statusLabel">

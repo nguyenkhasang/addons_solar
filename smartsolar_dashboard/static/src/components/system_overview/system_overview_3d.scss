@@ -56,6 +56,11 @@
             white-space: nowrap;
         }
         small { font-size: .7em; font-weight: 600; }
+        .ss_3d_voltage {
+            color: var(--ss-3d-label-text);
+            font-size: clamp(10px, 1.45cqw, 14px);
+            font-weight: 600;
+        }
         .ss_3d_soc {
             display: flex;
             align-items: baseline;
@@ -68,7 +73,7 @@
             .ss_3d_battery_name { overflow: hidden; text-overflow: ellipsis; }
         }
 
-        .ss_3d_solar { left: 53%; top: 7%; transform: translateX(-50%); }
+        .ss_3d_solar { left: 53%; top: 4%; transform: translateX(-50%); }
         .ss_3d_grid { left: 3%; top: 10%; }
         .ss_3d_inverter { right: 41%; top: 50%; }
         .ss_3d_home { left: 21%; top: 62%; }

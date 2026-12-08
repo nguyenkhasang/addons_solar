@@ -287,21 +287,21 @@ export class SystemOverview extends Component {
     }
 
     get sceneMetrics() {
-        const { solar_w, grid_w, acout_w, home_w, bat_flow_w } = this.diagram;
+        const { solar_w, solar_v, grid_w, acout_w, home_w, bat_flow_w } = this.diagram;
         return [
             {
-                key: "solar", label: "Pin mặt trời", power: solar_w,
+                key: "solar", label: "Pin mặt trời", power: solar_w, voltage: solar_v,
                 path: "M 783 336 L 776 362 L 755 374 L 755 417",
             },
             {
                 key: "grid", label: this.gridReverse ? "Đẩy lên lưới" : "Lấy lưới", power: grid_w,
-                path: "M 136 226 L 139 586 L 687 635 L 741 609 L 754 575 L 754 505",
+                path: "M 136 226 L 139 586 L 687 635 L 741 609 L 765 571 L 765 505",
                 reverse: this.gridReverse,
             },
             { key: "inverter", label: "Inverter", power: acout_w },
             {
                 key: "home", label: "Tải nhà", power: home_w,
-                path: "M 765 505 L 765 548 L 717 564 L 595 556 L 516 539 L 499 525",
+                path: "M 754 505 L 754 544 L 717 564 L 595 556 L 516 539 L 499 525",
             },
             {
                 key: "battery",
