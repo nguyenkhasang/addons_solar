@@ -8,20 +8,14 @@
     color: var(--ss-text);
 
     .ss_3d_heading {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        flex-wrap: wrap;
-        gap: 4px 12px;
         margin-bottom: 12px;
-        h2 { margin: 0; font-size: 15px; font-weight: 700; }
-        span { color: var(--ss-text-muted); }
-        strong { margin-inline-start: 4px; color: var(--ss-text); white-space: nowrap; }
+        h2 { margin: 0; color: var(--ss-text); font-size: 15px; font-weight: 700; }
     }
 
     .ss_3d_scene {
         position: relative;
         overflow: hidden;
+        container-type: inline-size;
         border-radius: var(--ss-radius);
         background: #151b28;
 
@@ -38,37 +32,47 @@
     }
 
     .ss_3d_metrics {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
-        margin: 10px 0 0;
+        position: absolute;
+        inset: 0;
+        margin: 0;
+        pointer-events: none;
 
         > div {
-            padding: 9px 12px;
-            border: 1px solid var(--ss-border);
-            border-radius: var(--ss-radius-sm);
-            background: var(--ss-surface-2);
+            position: absolute;
+            padding: clamp(3px, .7cqw, 8px) clamp(6px, 1.1cqw, 14px);
+            border: 1px solid rgba(255, 255, 255, .2);
+            border-inline-start: 2px solid var(--flow-color);
+            border-radius: 6px;
+            background: rgba(10, 17, 29, .9);
+            pointer-events: auto;
         }
-        dt { color: var(--ss-text-muted); font-size: 12px; font-weight: 600; }
-        dd { margin: 2px 0 0 15px; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
-        small { font-size: 12px; font-weight: 500; color: var(--ss-text-muted); }
-        .ss_3d_marker {
-            display: inline-block;
-            width: 7px;
-            height: 7px;
-            margin-inline-end: 8px;
-            border-radius: 50%;
-            background: var(--flow-color);
+        dt { color: #e2e8f0; font-size: clamp(10px, 1.55cqw, 14px); font-weight: 600; line-height: 1.15; }
+        dd {
+            margin: 2px 0 0;
+            color: var(--flow-color);
+            font-size: clamp(13px, 2.65cqw, 24px);
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            line-height: 1.1;
+            white-space: nowrap;
         }
+        small { font-size: .7em; font-weight: 600; }
+
+        .ss_3d_solar { left: 53%; top: 7%; transform: translateX(-50%); }
+        .ss_3d_grid { left: 3%; top: 10%; }
+        .ss_3d_inverter { right: 41%; top: 50%; }
+        .ss_3d_home { left: 28%; top: 74%; }
+        .ss_3d_battery { right: 4%; top: 73%; max-width: 36%; }
     }
 
     .ss_3d_solar { --flow-color: #ffd052; }
     .ss_3d_grid { --flow-color: #ff8068; }
+    .ss_3d_inverter { --flow-color: #c9b2ff; }
     .ss_3d_home { --flow-color: #55bfff; }
     .ss_3d_battery { --flow-color: #4fe5a3; }
 
     @media (prefers-reduced-motion: no-preference) {
-        .ss_3d_scene .ss_3d_pulse { animation: ss_3d_flow .65s linear infinite; }
+        .ss_3d_scene .ss_3d_pulse { animation: ss_3d_flow var(--ss-3d-duration) linear infinite; }
         .ss_3d_scene .ss_3d_pulse.reverse { animation-direction: reverse; }
     }
 }

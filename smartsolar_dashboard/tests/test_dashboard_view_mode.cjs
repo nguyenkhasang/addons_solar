@@ -75,15 +75,27 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
         assert.equal(fixture._overviewComponent, card);
         assert(!query('.ss_overview_diagram'));
         assert.equal(query('.ss_3d_scene svg').namespaceURI, 'http://www.w3.org/2000/svg');
+        assert.equal(win.document.querySelectorAll('.ss_3d_scene .ss_3d_metrics dd').length, 5);
+        assert.match(query('.ss_3d_metrics .ss_3d_inverter dd').textContent, /200/);
         assert.match(query('.ss_3d_metrics .ss_3d_home dd').textContent, /213/);
         assert.match(query('.ss_3d_metrics .ss_3d_battery dt').textContent, /Sạc pin/);
         assert(query('.ss_3d_scene .ss_3d_battery .ss_3d_pulse:not(.reverse)'));
+        const duration = source => parseFloat(
+            query(`.ss_3d_scene .ss_3d_${source} .ss_3d_pulse`).style.getPropertyValue('--ss-3d-duration')
+        );
+        const gridDuration = duration('grid');
+        assert(duration('solar') < duration('home'));
+        assert(duration('home') < gridDuration);
 
-        card.updateFromRealtime({ device_type: 'grid_tie_inverter', output_power: 800, limiter_power: -15 });
+        card.updateFromRealtime({ device_type: 'grid_tie_inverter', output_power: 800, limiter_power: -13 });
         await tick();
         assert(query('.ss_3d_scene .ss_3d_grid .ss_3d_pulse.reverse'));
         assert(query('.ss_3d_scene .ss_3d_battery .ss_3d_pulse.reverse'));
+        assert.equal(duration('grid'), gridDuration);
         assert.match(query('.ss_3d_metrics .ss_3d_battery dt').textContent, /Xả pin/);
+        card.updateFromRealtime({ device_type: 'grid_tie_inverter', output_power: 800, limiter_power: -250 });
+        await tick();
+        assert(duration('grid') < gridDuration);
 
         fixture.state.inverterLive = false;
         await tick();
