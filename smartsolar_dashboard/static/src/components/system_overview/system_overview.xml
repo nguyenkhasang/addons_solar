@@ -3,12 +3,9 @@
     <t t-name="smartsolar.SystemOverview">
         <div class="ss_overview_wrap" t-att-class="{ dark: props.theme === 'dark', light: props.theme !== 'dark', ss_bms_panel: props.showDiagram === false, ss_bms_compact: props.compact === true, ss_overview_3d: props.viewMode === '3d' }">
             <section class="ss_3d" t-if="props.showDiagram !== false and props.viewMode === '3d'" aria-label="Sơ đồ hệ thống 3D">
-                <div class="ss_3d_heading">
-                    <h2>Sơ đồ hệ thống 3D</h2>
-                </div>
                 <t t-set="metrics" t-value="sceneMetrics"/>
                 <div class="ss_3d_scene">
-                    <img src="/smartsolar_dashboard/static/src/img/solar_house.webp" width="1200" height="800" decoding="async" alt=""/>
+                    <img t-att-src="props.theme === 'dark' ? '/smartsolar_dashboard/static/src/img/solar_house.webp' : '/smartsolar_dashboard/static/src/img/solar_house_light.webp'" width="1200" height="800" decoding="async" alt=""/>
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" aria-hidden="true">
                         <t t-foreach="metrics" t-as="metric" t-key="metric.key">
                             <g t-if="metric.path" t-att-class="'ss_3d_' + metric.key">
@@ -21,6 +18,15 @@
                         <div t-foreach="metrics" t-as="metric" t-key="metric.key" t-att-class="'ss_3d_' + metric.key" t-att-title="metric.note">
                             <dt><t t-esc="metric.label"/></dt>
                             <dd><t t-esc="fmtW(metric.power)"/> <small>W</small></dd>
+                            <t t-if="metric.key === 'battery'">
+                                <t t-set="batteries" t-value="bmsCards"/>
+                                <dd t-foreach="batteries" t-as="b" t-key="b.id" class="ss_3d_soc" t-att-title="b.name + ' · ' + b.statusLabel">
+                                    <span t-if="batteries.length > 1" class="ss_3d_battery_name" t-esc="b.name"/>
+                                    <span t-else="">Mức pin</span>
+                                    <strong t-if="b.status === 'ONLINE' and b.soc != null"><t t-esc="fmtBms(b.soc, 0)"/>%</strong>
+                                    <strong t-else="">—</strong>
+                                </dd>
+                            </t>
                         </div>
                     </dl>
                 </div>

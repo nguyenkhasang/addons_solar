@@ -42,7 +42,7 @@ export class SystemOverview extends Component {
         let bmsClock;
         onWillUnmount(() => clearInterval(bmsClock));
         onMounted(() => {
-            if (this.props.showBms !== false) {
+            if (this.props.showBms !== false || this.props.showDiagram !== false) {
                 bmsClock = setInterval(() => { this.state.now = Date.now(); }, 1000);
             }
             this._syncFromProps();

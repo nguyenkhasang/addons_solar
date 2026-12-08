@@ -4,20 +4,19 @@
 }
 
 .ss_3d {
+    --ss-3d-background: #151b28;
+    --ss-3d-label-bg: rgba(10, 17, 29, .9);
+    --ss-3d-label-border: rgba(255, 255, 255, .2);
+    --ss-3d-label-text: #e2e8f0;
     width: 100%;
     color: var(--ss-text);
-
-    .ss_3d_heading {
-        margin-bottom: 12px;
-        h2 { margin: 0; color: var(--ss-text); font-size: 15px; font-weight: 700; }
-    }
 
     .ss_3d_scene {
         position: relative;
         overflow: hidden;
         container-type: inline-size;
         border-radius: var(--ss-radius);
-        background: #151b28;
+        background: var(--ss-3d-background);
 
         img { display: block; width: 100%; height: auto; }
         svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -40,13 +39,13 @@
         > div {
             position: absolute;
             padding: clamp(3px, .7cqw, 8px) clamp(6px, 1.1cqw, 14px);
-            border: 1px solid rgba(255, 255, 255, .2);
+            border: 1px solid var(--ss-3d-label-border);
             border-inline-start: 2px solid var(--flow-color);
             border-radius: 6px;
-            background: rgba(10, 17, 29, .9);
+            background: var(--ss-3d-label-bg);
             pointer-events: auto;
         }
-        dt { color: #e2e8f0; font-size: clamp(10px, 1.55cqw, 14px); font-weight: 600; line-height: 1.15; }
+        dt { color: var(--ss-3d-label-text); font-size: clamp(10px, 1.55cqw, 14px); font-weight: 600; line-height: 1.15; }
         dd {
             margin: 2px 0 0;
             color: var(--flow-color);
@@ -57,12 +56,23 @@
             white-space: nowrap;
         }
         small { font-size: .7em; font-weight: 600; }
+        .ss_3d_soc {
+            display: flex;
+            align-items: baseline;
+            gap: .4em;
+            margin-top: 3px;
+            padding-top: 3px;
+            border-top: 1px solid var(--ss-3d-label-border);
+            font-size: clamp(10px, 1.45cqw, 14px);
+            span { min-width: 0; color: var(--ss-3d-label-text); }
+            .ss_3d_battery_name { overflow: hidden; text-overflow: ellipsis; }
+        }
 
         .ss_3d_solar { left: 53%; top: 7%; transform: translateX(-50%); }
         .ss_3d_grid { left: 3%; top: 10%; }
         .ss_3d_inverter { right: 41%; top: 50%; }
-        .ss_3d_home { left: 28%; top: 74%; }
-        .ss_3d_battery { right: 4%; top: 73%; max-width: 36%; }
+        .ss_3d_home { left: 21%; top: 62%; }
+        .ss_3d_battery { right: 4%; top: 66%; max-width: 38%; max-height: 31%; overflow: auto; }
     }
 
     .ss_3d_solar { --flow-color: #ffd052; }
@@ -75,6 +85,18 @@
         .ss_3d_scene .ss_3d_pulse { animation: ss_3d_flow var(--ss-3d-duration) linear infinite; }
         .ss_3d_scene .ss_3d_pulse.reverse { animation-direction: reverse; }
     }
+}
+
+.ss_overview_3d.light .ss_3d {
+    --ss-3d-background: #f3f6fa;
+    --ss-3d-label-bg: rgba(255, 255, 255, .94);
+    --ss-3d-label-border: rgba(30, 58, 95, .23);
+    --ss-3d-label-text: #22324a;
+    .ss_3d_solar { --flow-color: #8a5800; }
+    .ss_3d_grid { --flow-color: #be402e; }
+    .ss_3d_inverter { --flow-color: #6545a8; }
+    .ss_3d_home { --flow-color: #086ca6; }
+    .ss_3d_battery { --flow-color: #097654; }
 }
 
 @keyframes ss_3d_flow {
