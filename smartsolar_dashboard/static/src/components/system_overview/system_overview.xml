@@ -1,9 +1,31 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
     <t t-name="smartsolar.SystemOverview">
-        <div class="ss_overview_wrap" t-att-class="{ dark: props.theme === 'dark', light: props.theme !== 'dark', ss_bms_panel: props.showDiagram === false, ss_bms_compact: props.compact === true }">
-            <div class="ss_overview_title" t-if="props.showDiagram !== false">Sơ đồ hệ thống</div>
-            <div class="ss_overview_diagram" t-if="props.showDiagram !== false">
+        <div class="ss_overview_wrap" t-att-class="{ dark: props.theme === 'dark', light: props.theme !== 'dark', ss_bms_panel: props.showDiagram === false, ss_bms_compact: props.compact === true, ss_overview_3d: props.viewMode === '3d' }">
+            <section class="ss_3d" t-if="props.showDiagram !== false and props.viewMode === '3d'" aria-label="Sơ đồ hệ thống 3D">
+                <div class="ss_3d_heading">
+                    <h2>Sơ đồ hệ thống 3D</h2>
+                    <span>Inverter cấp tải <strong><t t-esc="fmtW(diagram.acout_w)"/> W</strong></span>
+                </div>
+                <t t-set="flows" t-value="sceneFlows"/>
+                <div class="ss_3d_scene">
+                    <img src="/smartsolar_dashboard/static/src/img/solar_house.webp" width="1200" height="800" decoding="async" alt=""/>
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" aria-hidden="true">
+                        <g t-foreach="flows" t-as="flow" t-key="flow.key" t-att-class="'ss_3d_' + flow.key">
+                            <path t-att-d="flow.path" class="ss_3d_wire" t-att-class="{ active: isPowerActive(flow.power) }"/>
+                            <path t-if="isPowerActive(flow.power)" t-att-d="flow.path" class="ss_3d_pulse" t-att-class="{ reverse: flow.reverse }"/>
+                        </g>
+                    </svg>
+                </div>
+                <dl class="ss_3d_metrics">
+                    <div t-foreach="flows" t-as="flow" t-key="flow.key" t-att-class="'ss_3d_' + flow.key" t-att-title="flow.note">
+                        <dt><span class="ss_3d_marker" aria-hidden="true"/><t t-esc="flow.label"/></dt>
+                        <dd><t t-esc="fmtW(flow.power)"/> <small>W</small></dd>
+                    </div>
+                </dl>
+            </section>
+            <div class="ss_overview_title" t-elif="props.showDiagram !== false">Sơ đồ hệ thống</div>
+            <div class="ss_overview_diagram" t-if="props.showDiagram !== false and props.viewMode !== '3d'">
                 <div class="ss_ov_node ss_ov_solar" t-att-class="{ active: solarActive }">
                     <div class="ss_ov_icon_wrap solar"><i class="fa fa-sun-o ss_ov_fallback_icon"/></div>
                     <div class="ss_ov_label">PV</div>

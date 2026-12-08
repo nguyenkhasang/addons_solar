@@ -11,6 +11,7 @@ export class SystemOverview extends Component {
         theme: { type: String, optional: true },
         batteries: { type: Array, optional: true },
         showDiagram: { type: Boolean, optional: true },
+        viewMode: { type: String, optional: true },
         showBms: { type: Boolean, optional: true },
         compact: { type: Boolean, optional: true },
         chargerLive: { type: Boolean, optional: true },
@@ -223,6 +224,33 @@ export class SystemOverview extends Component {
     get homeActive() { return this.isPowerActive(this.diagram.home_w); }
     get gridReverse() { return (this.diagram.grid_w || 0) < 0; }
     get batReverse() { return (this.diagram.bat_flow_w || 0) < 0; }
+    get sceneFlows() {
+        const { solar_w, grid_w, home_w, bat_flow_w } = this.diagram;
+        return [
+            {
+                key: "solar", label: "Pin mặt trời", power: solar_w,
+                path: "M 783 336 L 776 362 L 755 374 L 755 417",
+            },
+            {
+                key: "grid", label: this.gridReverse ? "Đẩy lên lưới" : "Lấy lưới", power: grid_w,
+                path: "M 136 226 L 139 586 L 687 635 L 741 609 L 754 575 L 754 505",
+                reverse: this.gridReverse,
+            },
+            {
+                key: "home", label: "Tải nhà", power: home_w,
+                path: "M 765 505 L 765 548 L 717 564 L 595 556 L 516 539 L 499 525",
+            },
+            {
+                key: "battery",
+                label: this.isPowerActive(bat_flow_w)
+                    ? (this.batReverse ? "Xả pin · ước tính" : "Sạc pin · ước tính")
+                    : "Pin · công suất ròng ước tính",
+                power: bat_flow_w,
+                path: "M 776 505 L 776 534 L 799 550 L 806 550", reverse: this.batReverse,
+                note: this.batteryNote,
+            },
+        ];
+    }
     get inverterSource() {
         const diagram = this.diagram;
         const flows = [

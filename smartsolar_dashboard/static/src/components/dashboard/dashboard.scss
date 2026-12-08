@@ -47,6 +47,27 @@
     .ss_brand_title { font-size: 17px; font-weight: 700; color: var(--ss-text); }
     .ss_brand_sub { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--ss-text-muted); margin-top: 2px; }
     .ss_topbar_right { display: flex; align-items: center; gap: 8px; }
+    .ss_view_switch {
+        display: inline-flex;
+        flex-shrink: 0;
+        padding: 3px;
+        gap: 2px;
+        border: 1px solid var(--ss-border);
+        border-radius: var(--ss-radius-sm);
+        background: var(--ss-surface-2);
+        button {
+            min-width: 38px;
+            min-height: 28px;
+            padding: 2px 8px;
+            border: 0;
+            border-radius: 5px;
+            background: transparent;
+            color: var(--ss-text-muted);
+            font-weight: 700;
+        }
+        button[aria-pressed="true"] { background: var(--ss-primary); color: #241800; }
+        button:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 2px; }
+    }
     .ss_select { background: var(--ss-surface); color: var(--ss-text); border: 1px solid var(--ss-border); border-radius: var(--ss-radius-sm); padding: 8px 12px; min-width: 180px; outline: none; }
     .ss_icon_btn { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--ss-border); background: var(--ss-surface); color: var(--ss-text-muted); border-radius: var(--ss-radius-sm); cursor: pointer; }
     .ss_icon_btn:hover, .ss_icon_btn.active { color: var(--ss-primary); border-color: rgba(255, 184, 0, .45); background: var(--ss-primary-soft); }
@@ -162,6 +183,7 @@
     .ss_kpi_progress { height: 6px; width: 100%; background: var(--ss-border); border-radius: 999px; overflow: hidden; margin-top: 8px; }
     .ss_kpi_progress_bar { height: 100%; background: linear-gradient(90deg, #22C55E, #FFB800, #EF4444); }
     .ss_ops_grid { display: grid; grid-template-columns: minmax(420px, 520px) minmax(320px, 1fr); gap: 14px; align-items: start; margin-bottom: 14px; }
+    .ss_ops_grid.ss_ops_3d { grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); }
     .ss_status_panel { padding: 16px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
     .ss_status_section_title { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ss-text-faint); padding-bottom: 4px; border-bottom: 1px solid var(--ss-border); margin-top: 2px; }
     .ss_panel_header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
@@ -305,7 +327,7 @@
 
     @media (max-width: 1180px) {
         .ss_kpi_grid { grid-template-columns: repeat(2, 1fr); }
-        .ss_ops_grid { grid-template-columns: 1fr; }
+        .ss_ops_grid, .ss_ops_grid.ss_ops_3d { grid-template-columns: minmax(0, 1fr); }
         .ss_overview_container .ss_overview_wrap { width: 100%; min-width: 0; max-width: none; }
         .ss_lifetime_grid { grid-template-columns: repeat(3, minmax(140px, 1fr)); }
         .ss_weather_grid { grid-template-columns: repeat(3, 1fr); }
@@ -317,7 +339,7 @@
         .ss_brand { min-width: 0; gap: 10px; }
         .ss_brand > div { min-width: 0; }
         .ss_brand_title { font-size: 16px; }
-        .ss_topbar_right { width: 100%; gap: 6px; }
+        .ss_topbar_right { width: 100%; flex-wrap: wrap; gap: 6px; }
         .ss_select_wrap { flex: 1; min-width: 0; }
         .ss_select { width: 100%; min-width: 0; min-height: 44px; font-size: 16px; padding: 8px; }
         .ss_icon_btn { width: 44px; height: 44px; flex-shrink: 0; }
