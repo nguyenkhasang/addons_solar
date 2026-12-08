@@ -28,6 +28,7 @@ export class SystemOverview extends Component {
             solar_v: 0,
             solar_a: 0,
             grid_w: 0,
+            grid_v: null,
             bat_w: null,
             bat_flow_w: null,
             bat_v: 0,
@@ -118,6 +119,7 @@ export class SystemOverview extends Component {
             this.state.inverter_at = msg.label || "";
             this.state.acout_w = msg.output_power ?? null;
             this.state.grid_w = msg.limiter_power ?? null;
+            this.state.grid_v = msg.ac_voltage ?? null;
             this.state.home_w = this.state.acout_w == null || this.state.grid_w == null
                 ? null : this.state.acout_w + this.state.grid_w;
             this._updateBatteryFlow();
@@ -264,6 +266,7 @@ export class SystemOverview extends Component {
             bat_v: charger ? power.bat_v : null,
             charger_a: charger ? power.charger_a : null,
             grid_w: inverter ? power.grid_w : null,
+            grid_v: inverter ? power.grid_v : null,
             home_w: inverter ? power.home_w : null,
             acout_w: inverter ? power.acout_w : null,
             bat_w: charger && inverter ? power.bat_w : null,
@@ -287,14 +290,15 @@ export class SystemOverview extends Component {
     }
 
     get sceneMetrics() {
-        const { solar_w, solar_v, grid_w, acout_w, home_w, bat_flow_w } = this.diagram;
+        const { solar_w, solar_v, grid_w, grid_v, acout_w, home_w, bat_flow_w } = this.diagram;
         return [
             {
-                key: "solar", label: "Pin mặt trời", power: solar_w, voltage: solar_v,
+                key: "solar", label: "Pin mặt trời", power: solar_w, voltage: solar_v, voltageLabel: "Điện áp PV",
                 path: "M 783 336 L 776 362 L 755 374 L 755 417",
             },
             {
                 key: "grid", label: this.gridReverse ? "Đẩy lên lưới" : "Lấy lưới", power: grid_w,
+                voltage: grid_v, voltageLabel: "Điện áp AC",
                 path: "M 136 226 L 139 586 L 687 635 L 741 609 L 765 571 L 765 505",
                 reverse: this.gridReverse,
             },

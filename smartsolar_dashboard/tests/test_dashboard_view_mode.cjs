@@ -96,7 +96,7 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
         assert(query('.ss_overview_diagram'));
         assert(!query('.ss_3d_scene img'));
         card.updateFromRealtime({ device_type: 'charge_power', pv_input_power: 600, pv_voltage: 76.4, bat_voltage: 50, bat_current: 10 });
-        card.updateFromRealtime({ device_type: 'grid_tie_inverter', output_power: 200, limiter_power: 13 });
+        card.updateFromRealtime({ device_type: 'grid_tie_inverter', output_power: 200, limiter_power: 13, ac_voltage: 228.6 });
         query('.ss_view_switch button:last-child').click();
         await tick();
         assert.equal(query('.ss_view_switch button:last-child').getAttribute('aria-pressed'), 'true');
@@ -105,7 +105,8 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
         assert(!query('.ss_overview_diagram'));
         assert.equal(query('.ss_3d_scene svg').namespaceURI, 'http://www.w3.org/2000/svg');
         assert.equal(win.document.querySelectorAll('.ss_3d_scene .ss_3d_metrics dt').length, 5);
-        assert.equal(query('.ss_3d_voltage').textContent.trim(), '76.4 V');
+        assert.equal(query('.ss_3d_metrics .ss_3d_solar .ss_3d_voltage').textContent.trim(), '76.4 V');
+        assert.equal(query('.ss_3d_metrics .ss_3d_grid .ss_3d_voltage').textContent.trim(), '228.6 V');
         assert.match(query('.ss_3d_scene img').getAttribute('src'), /solar_house\.webp$/);
         assert.match(query('.ss_3d_scene .ss_3d_soc').textContent, /37%/);
         assert.match(query('.ss_3d_metrics .ss_3d_inverter dd').textContent, /200/);
@@ -133,11 +134,12 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
 
         const gridPulse = pulse('grid');
         const beforeReverse = offset('grid');
-        card.updateFromRealtime({ device_type: 'grid_tie_inverter', output_power: 800, limiter_power: -13 });
+        card.updateFromRealtime({ device_type: 'grid_tie_inverter', output_power: 800, limiter_power: -13, ac_voltage: 229.2 });
         await tick();
         assert.equal(pulse('grid'), gridPulse);
         assert.equal(offset('grid'), beforeReverse);
         assert.equal(speed('grid'), -gridSpeed);
+        assert.equal(query('.ss_3d_metrics .ss_3d_grid .ss_3d_voltage').textContent.trim(), '229.2 V');
         assert(speed('battery') < 0);
         animateFrame();
         assert(Math.abs(offset('grid') - beforeReverse - gridSpeed * .05) < 1e-6);
@@ -169,7 +171,8 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
         await tick();
         assert(!query('.ss_3d_scene .ss_3d_grid .ss_3d_pulse'));
         assert(!query('.ss_3d_scene .ss_3d_battery .ss_3d_pulse'));
-        assert.equal(query('.ss_3d_voltage').textContent.trim(), '— V');
+        assert.equal(query('.ss_3d_metrics .ss_3d_solar .ss_3d_voltage').textContent.trim(), '— V');
+        assert.equal(query('.ss_3d_metrics .ss_3d_grid .ss_3d_voltage').textContent.trim(), '— V');
         assert.match(query('.ss_3d_metrics .ss_3d_grid dd').textContent, /—/);
         query('.ss_view_switch button:first-child').click();
         await tick();
