@@ -66,7 +66,7 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
                     chargerLive: true,
                     theme: 'dark',
                     batteries: [{ id: 1, name: 'JK BMS', timestamp: new Date().toISOString(),
-                        soc: 37, stale_seconds: 10, offline_seconds: 60 }],
+                        soc: 85, voltage: 54.836, stale_seconds: 10, offline_seconds: 60 }],
                 });
             }
         }
@@ -108,7 +108,8 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
         assert.equal(query('.ss_3d_metrics .ss_3d_solar .ss_3d_voltage').textContent.trim(), '76.4 V');
         assert.equal(query('.ss_3d_metrics .ss_3d_grid .ss_3d_voltage').textContent.trim(), '228.6 V');
         assert.match(query('.ss_3d_scene img').getAttribute('src'), /solar_house\.webp$/);
-        assert.match(query('.ss_3d_scene .ss_3d_soc').textContent, /37%/);
+        assert.equal(query('.ss_3d_scene .ss_3d_soc span').textContent, 'Pin');
+        assert.equal(query('.ss_3d_scene .ss_3d_soc strong').textContent, '85%, 54.84 V');
         assert.match(query('.ss_3d_metrics .ss_3d_inverter dd').textContent, /200/);
         assert.match(query('.ss_3d_metrics .ss_3d_home dd').textContent, /213/);
         assert.match(query('.ss_3d_metrics .ss_3d_battery dt').textContent, /Sạc pin/);
@@ -176,7 +177,7 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
         fixture.state.batteries[0].timestamp = new Date(Date.now() - 15000).toISOString();
         await tick();
         assert.match(query('.ss_3d_scene img').getAttribute('src'), /solar_house_light\.webp$/);
-        assert.match(query('.ss_3d_soc').textContent, /—/);
+        assert.equal(query('.ss_3d_soc strong').textContent, '—');
         assert.match(query('.ss_3d_soc').getAttribute('title'), /Dữ liệu cũ/);
 
         fixture.state.inverterLive = false;
