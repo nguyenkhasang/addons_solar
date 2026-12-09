@@ -70,6 +70,7 @@ const COLORS = {
 
 const DEVICE_TIMEOUT_MS = 10_000;
 const HEATMAP_REFRESH_MS = 5 * 60_000;
+const REALTIME_RETRY_DELAYS_MS = [2_000, 5_000, 10_000];
 
 export class SmartSolarDashboard extends Component {
     static template = "smartsolar.Dashboard";
@@ -550,43 +551,71 @@ export class SmartSolarDashboard extends Component {
     // ------------------------------------------------------------------
     // Realtime (bus subscription — always active)
     // ------------------------------------------------------------------
-    async _startRealtime() {
+    async _startRealtime(attempt = 0) {
         const systems = this.state.systemId ? [{ id: this.state.systemId }] : (this.state.data?.systems || []);
         const channels = systems.map(system => `smartsolar.realtime.${system.id}`);
         if (this._disposed || channels.join() === this._realtimeChannels?.join()) return;
         if (this._realtimeChannels?.length) this._stopRealtime();
+        this._clearRealtimeRetry();
         this._realtimeChannels = channels;
         if (!channels.length) return;
+        const inScope = (payload) => this._realtimeChannels === channels
+            && channels.includes(`smartsolar.realtime.${payload.system_id}`);
+        const confirmReception = () => {
+            if (this.state.realtimeActive) return;
+            this.state.realtimeActive = true;
+            this._clearRealtimeRetry();
+        };
         this._realtimeCallback = (payload) => {
-            if (!channels.includes(`smartsolar.realtime.${payload.system_id}`)) return;
+            if (!inScope(payload) || !["charge_power", "grid_tie_inverter"].includes(payload.device_type)) return;
             this._appendRealtimePoint(payload);
-            if (["charge_power", "grid_tie_inverter"].includes(payload.device_type)) this._queueEnergyWidgets();
+            confirmReception();
+            this._queueEnergyWidgets();
             this.state.lastRefresh = new Date();
         };
         this.busService.subscribe("smartsolar_data", this._realtimeCallback);
         this._bmsCallback = (payload) => {
-            if (!this.state.data || !channels.includes(`smartsolar.realtime.${payload.system_id}`)) return;
+            if (!this.state.data || !inScope(payload)) return;
             const existing = this.state.data.bms || [];
             this.state.data.bms = [...existing.filter(b => b.id !== payload.id), payload].sort((a, b) => a.id - b.id);
-
+            confirmReception();
         };
         this.busService.subscribe("smartsolar_bms", this._bmsCallback);
-        try {
-            await Promise.all(channels.map(channel => this.busService.addChannel(channel)));
-        } catch {
-            if (this._realtimeChannels === channels) this._stopRealtime();
-            return;
-        }
+        const resendWhileSilent = (index) => {
+            const delay = REALTIME_RETRY_DELAYS_MS[index];
+            if (this.state.realtimeActive || delay === undefined) return;
+            this._realtimeRetryTimer = setTimeout(() => {
+                this._realtimeRetryTimer = null;
+                if (this._disposed || this._realtimeChannels !== channels || this.state.realtimeActive) return;
+                // Ask the worker to send its channels again without registering duplicate channels.
+                this.busService.forceUpdateChannels();
+                resendWhileSilent(index + 1);
+            }, delay);
+        };
+        resendWhileSilent(attempt);
+        const registrations = await Promise.allSettled(channels.map(channel => this.busService.addChannel(channel)));
         if (this._disposed || this._realtimeChannels !== channels) {
             for (const channel of channels) {
                 if (!this._realtimeChannels.includes(channel)) this.busService.deleteChannel(channel);
             }
             return;
         }
-        this.state.realtimeActive = true;
+        if (registrations.some(result => result.status === "rejected")) {
+            this._stopRealtime();
+            const delay = REALTIME_RETRY_DELAYS_MS[attempt];
+            if (delay !== undefined) {
+                this._realtimeRetryTimer = setTimeout(() => this._startRealtime(attempt + 1), delay);
+            }
+        }
+    }
+
+    _clearRealtimeRetry() {
+        if (this._realtimeRetryTimer != null) clearTimeout(this._realtimeRetryTimer);
+        this._realtimeRetryTimer = null;
     }
 
     _stopRealtime() {
+        this._clearRealtimeRetry();
         if (this._energyTimer != null) clearTimeout(this._energyTimer);
         this._energyTimer = null;
         this._energyDirty = false;

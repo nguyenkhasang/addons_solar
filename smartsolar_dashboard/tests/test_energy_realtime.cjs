@@ -21,14 +21,14 @@ function fixture(systemId = 1) {
     vm.runInContext(source, context);
     const c = new context.SmartSolarDashboard();
     const initial = {metrics: [{today: 1, month: 10}], saved: 20, payable: 30};
-    c.state = {systemId, timeRange: '6h', snapshotRefresh: 'original',
+    c.state = {systemId, timeRange: '6h', snapshotRefresh: 'original', realtimeActive: false,
         data: {systems: [{id: 1}, {id: 2}, {id: 3}],
             kpi: {energy_widgets: initial, total_kwh: 100}, cutoff: '2026-10-29 01:00:00'}};
     c._dataGeneration = 1;
     c._rtBuffer = {labels: []};
     c._appendRealtimePoint = () => {};
     c.notification = {add() {throw new Error('Unexpected notification');}};
-    c.busService = {addChannel: async () => {}, deleteChannel() {},
+    c.busService = {addChannel: async () => {}, deleteChannel() {}, forceUpdateChannels() {},
         subscribe: (key, fn) => listeners.set(key, fn), unsubscribe: key => listeners.delete(key)};
     const settle = async () => {for (let i = 0; i < 8; i++) await Promise.resolve();};
     return {c, timers, requests, initial, listeners, settle,
@@ -54,6 +54,56 @@ async function test(name, run) {await run(); passed++; console.log('PASS ' + nam
         };
         await f.c._startRealtime();
         assert.equal(calls, 1);
+        assert.equal(f.c.state.realtimeActive, true);
+    });
+    await test('a rejected startup registers again without a reload', async () => {
+        const f = fixture();
+        let attempts = 0;
+        f.c.busService.addChannel = async () => {
+            if (++attempts === 1) throw new Error('worker initialization failed');
+        };
+        await f.c._startRealtime();
+        assert.equal(f.listeners.size, 0);
+        await f.advance(1999);
+        assert.equal(attempts, 1);
+        await f.advance(1);
+        assert.equal(attempts, 2);
+        assert.equal(f.listeners.size, 2);
+        assert.equal(f.c.state.realtimeActive, false);
+        f.listeners.get('smartsolar_bms')({system_id: 1, id: 7, soc: 40});
+        assert.equal(f.c.state.realtimeActive, true);
+        assert.equal(f.timers.size, 0);
+    });
+    await test('a silent channel resends its subscription without duplicate listeners', async () => {
+        const f = fixture();
+        let resends = 0, adds = 0;
+        f.c.busService.addChannel = async () => { adds++; };
+        f.c.busService.forceUpdateChannels = () => { resends++; };
+        await f.c._startRealtime();
+        await f.c._startRealtime();
+        assert.equal(adds, 1);
+        assert.equal(f.c.state.realtimeActive, false);
+        await f.advance(2000);
+        await f.advance(5000);
+        await f.advance(10000);
+        await f.advance(60000);
+        assert.equal(resends, 3);
+        assert.equal(adds, 1);
+        assert.equal(f.listeners.size, 2);
+        assert.equal(f.c.state.realtimeActive, false);
+    });
+    await test('switching scope cancels the old retry and ignores late callbacks', async () => {
+        const f = fixture();
+        await f.c._startRealtime();
+        const oldMessage = f.listeners.get('smartsolar_data');
+        f.c.state.systemId = 2;
+        await f.c._startRealtime();
+        oldMessage({system_id: 1, device_type: 'charge_power'});
+        assert.equal(f.c.state.realtimeActive, false);
+        f.c._disposed = true;
+        f.c._stopRealtime();
+        assert.equal(f.timers.size, 0);
+        assert.equal(f.listeners.size, 0);
     });
     await test('late chart history cannot overwrite the first Live frames', async () => {
         const f = fixture();
@@ -123,7 +173,7 @@ async function test(name, run) {await run(); passed++; console.log('PASS ' + nam
         const f = fixture(); await f.c._startRealtime();
         f.listeners.get('smartsolar_data')({system_id: 2, device_type: 'charge_power'});
         f.listeners.get('smartsolar_data')({system_id: 1, device_type: 'other'});
-        assert.equal(f.timers.size, 0);
+        assert.equal(f.timers.size, 1); // Only the first-frame watchdog is waiting.
         const all = fixture(null); await all.c._startRealtime();
         assert.deepEqual(Array.from(all.c._realtimeChannels), [
             'smartsolar.realtime.1', 'smartsolar.realtime.2', 'smartsolar.realtime.3']);
