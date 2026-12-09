@@ -301,7 +301,7 @@ export class SystemOverview extends Component {
                 key: "grid", label: this.gridReverse ? "Đẩy lên lưới" : "Lấy lưới", power: grid_w,
                 voltage: grid_v, voltageLabel: "Điện áp AC",
                 path: this.gridReverse || grid_w > SCENE_GRID_IMPORT_THRESHOLD_W
-                    ? "M 136 226 L 139 586 L 687 635 L 741 609 L 765 571 L 765 505" : null,
+                    ? "M 136 226 L 139 329 Q 139 337 147 337 L 675 351 Q 702 352 730 359 Q 742 362 742 377 L 742 417" : null,
                 reverse: this.gridReverse,
             },
             { key: "inverter", label: "Inverter", power: acout_w },
