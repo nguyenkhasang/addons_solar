@@ -96,7 +96,7 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
         assert(query('.ss_overview_diagram'));
         assert(!query('.ss_3d_scene img'));
         card.updateFromRealtime({ device_type: 'charge_power', pv_input_power: 600, pv_voltage: 76.4, bat_voltage: 50, bat_current: 10 });
-        card.updateFromRealtime({ device_type: 'grid_tie_inverter', output_power: 200, limiter_power: 13, ac_voltage: 228.6 });
+        card.updateFromRealtime({ device_type: 'grid_tie_inverter', output_power: 200, limiter_power: 10, ac_voltage: 228.6 });
         query('.ss_view_switch button:last-child').click();
         await tick();
         assert.equal(query('.ss_view_switch button:last-child').getAttribute('aria-pressed'), 'true');
@@ -110,7 +110,7 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
         assert.match(query('.ss_3d_scene img').getAttribute('src'), /solar_house\.webp$/);
         assert.match(query('.ss_3d_scene .ss_3d_soc').textContent, /37%/);
         assert.match(query('.ss_3d_metrics .ss_3d_inverter dd').textContent, /200/);
-        assert.match(query('.ss_3d_metrics .ss_3d_home dd').textContent, /213/);
+        assert.match(query('.ss_3d_metrics .ss_3d_home dd').textContent, /210/);
         assert.match(query('.ss_3d_metrics .ss_3d_battery dt').textContent, /Sạc pin/);
         const pulse = source => query(`.ss_3d_scene .ss_3d_${source} .ss_3d_pulse`);
         const speed = source => Number(pulse(source).dataset.flowSpeed);
@@ -134,7 +134,7 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
 
         const gridPulse = pulse('grid');
         const beforeReverse = offset('grid');
-        card.updateFromRealtime({ device_type: 'grid_tie_inverter', output_power: 800, limiter_power: -13, ac_voltage: 229.2 });
+        card.updateFromRealtime({ device_type: 'grid_tie_inverter', output_power: 800, limiter_power: -10, ac_voltage: 229.2 });
         await tick();
         assert.equal(pulse('grid'), gridPulse);
         assert.equal(offset('grid'), beforeReverse);
@@ -151,6 +151,16 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
         assert.equal(offset('grid'), beforeSpeedChange);
         animateFrame();
         assert(Math.abs(offset('grid') - beforeSpeedChange + speed('grid') * .05) < 1e-6);
+
+        card.updateFromRealtime({ device_type: 'grid_tie_inverter', output_power: 200, limiter_power: 10.1, ac_voltage: 230.0 });
+        await tick();
+        assert(!query('svg .ss_3d_grid'));
+        assert.equal(query('.ss_3d_metrics .ss_3d_grid dd').textContent.trim(), '10 W');
+        assert.equal(query('.ss_3d_metrics .ss_3d_grid .ss_3d_voltage').textContent.trim(), '230.0 V');
+        assert(pulse('home'));
+        card.updateFromRealtime({ device_type: 'grid_tie_inverter', output_power: 200, limiter_power: 10 });
+        await tick();
+        assert(speed('grid') > 0);
 
         motion.matches = true;
         motion.dispatchEvent(new win.Event('change'));

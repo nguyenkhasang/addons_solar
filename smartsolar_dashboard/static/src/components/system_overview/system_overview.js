@@ -3,6 +3,7 @@
 import { Component, onMounted, onPatched, onWillUnmount, useEffect, useRef, useState } from "@odoo/owl";
 
 const SCENE_DASH_PERIOD = 25; // SVG dash pattern: 1 unit of stroke followed by a 24-unit gap.
+const SCENE_GRID_IMPORT_HIDE_ABOVE_W = 10;
 
 export class SystemOverview extends Component {
     static template = "smartsolar.SystemOverview";
@@ -299,7 +300,8 @@ export class SystemOverview extends Component {
             {
                 key: "grid", label: this.gridReverse ? "Đẩy lên lưới" : "Lấy lưới", power: grid_w,
                 voltage: grid_v, voltageLabel: "Điện áp AC",
-                path: "M 136 226 L 139 586 L 687 635 L 741 609 L 765 571 L 765 505",
+                path: grid_w > SCENE_GRID_IMPORT_HIDE_ABOVE_W
+                    ? null : "M 136 226 L 139 586 L 687 635 L 741 609 L 765 571 L 765 505",
                 reverse: this.gridReverse,
             },
             { key: "inverter", label: "Inverter", power: acout_w },
