@@ -23,7 +23,7 @@
                                 <t t-set="batteries" t-value="bmsCards"/>
                                 <dd t-foreach="batteries" t-as="b" t-key="b.id" class="ss_3d_soc" t-att-title="b.name + ' · ' + b.statusLabel">
                                     <span t-if="batteries.length > 1" class="ss_3d_battery_name" t-esc="b.name"/>
-                                    <span t-else="">Pin</span>
+                                    <span t-else="" t-translation="off">Pin</span>
                                     <strong t-if="b.status === 'ONLINE'"><t t-esc="fmtBms(b.soc, 0)"/><t t-if="b.soc != null">%</t>, <t t-esc="fmtBms(b.voltage, 2)"/><t t-if="b.voltage != null"> V</t></strong>
                                     <strong t-else="">—</strong>
                                 </dd>

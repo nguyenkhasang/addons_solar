@@ -87,7 +87,10 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
             </t>
             ${overview.documentElement.innerHTML}
         </templates>`;
-        app = new win.owl.App(Fixture, { templates });
+        app = new win.owl.App(Fixture, {
+            templates,
+            translateFn: text => text === 'Pin' ? 'Ghim' : text,
+        });
         const fixture = await app.mount(win.document.querySelector('main'));
         const query = selector => win.document.querySelector(selector);
         const tick = () => new Promise(resolve => renderFrame(() => renderFrame(resolve)));
