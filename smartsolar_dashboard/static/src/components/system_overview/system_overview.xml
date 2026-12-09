@@ -20,7 +20,7 @@
                             <dd><t t-esc="fmtW(metric.power)"/> <small>W</small></dd>
                             <dd t-if="metric.voltageLabel" class="ss_3d_voltage" t-att-aria-label="metric.voltageLabel"><t t-esc="fmtV(metric.voltage)"/> V</dd>
                             <t t-if="metric.key === 'battery'">
-                                <t t-set="batteries" t-value="bmsCards"/>
+                                <t t-set="batteries" t-value="metric.batteries"/>
                                 <dd t-foreach="batteries" t-as="b" t-key="b.id" class="ss_3d_soc" t-att-title="b.name + ' · ' + b.statusLabel">
                                     <span t-if="batteries.length > 1" class="ss_3d_battery_name" t-esc="b.name"/>
                                     <span t-else="" t-translation="off">Pin</span>

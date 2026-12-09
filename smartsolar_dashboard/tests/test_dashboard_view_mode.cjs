@@ -66,7 +66,7 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
                     chargerLive: true,
                     theme: 'dark',
                     batteries: [{ id: 1, name: 'JK BMS', timestamp: new Date().toISOString(),
-                        soc: 85, voltage: 54.836, stale_seconds: 10, offline_seconds: 60 }],
+                        soc: 85, voltage: 54.836, power: 638, stale_seconds: 10, offline_seconds: 60 }],
                 });
             }
         }
@@ -115,7 +115,8 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
         assert.equal(query('.ss_3d_scene .ss_3d_soc strong').textContent, '85%, 54.84 V');
         assert.match(query('.ss_3d_metrics .ss_3d_inverter dd').textContent, /200/);
         assert.match(query('.ss_3d_metrics .ss_3d_home dd').textContent, /213/);
-        assert.match(query('.ss_3d_metrics .ss_3d_battery dt').textContent, /Sạc pin/);
+        assert.equal(query('.ss_3d_metrics .ss_3d_battery dt').textContent, 'Sạc pin');
+        assert.equal(query('.ss_3d_metrics .ss_3d_battery dd').textContent.trim(), '638 W');
         const pulse = source => query(`.ss_3d_scene .ss_3d_${source} .ss_3d_pulse`);
         const speed = source => Number(pulse(source).dataset.flowSpeed);
         const offset = source => Number(pulse(source).getAttribute('stroke-dashoffset'));
@@ -144,10 +145,14 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
         assert.equal(offset('grid'), beforeReverse);
         assert.equal(speed('grid'), -gridSpeed);
         assert.equal(query('.ss_3d_metrics .ss_3d_grid .ss_3d_voltage').textContent.trim(), '229.2 V');
-        assert(speed('battery') < 0);
+        assert(speed('battery') > 0, 'an inverter update must not reverse a charging BMS');
         animateFrame();
         assert(Math.abs(offset('grid') - beforeReverse - gridSpeed * .05) < 1e-6);
-        assert.match(query('.ss_3d_metrics .ss_3d_battery dt').textContent, /Xả pin/);
+        fixture.state.batteries[0].power = -225;
+        await tick();
+        assert(speed('battery') < 0);
+        assert.equal(query('.ss_3d_metrics .ss_3d_battery dt').textContent, 'Xả pin');
+        assert.equal(query('.ss_3d_metrics .ss_3d_battery dd').textContent.trim(), '-225 W');
         const beforeSpeedChange = offset('grid');
         card.updateFromRealtime({ device_type: 'grid_tie_inverter', output_power: 800, limiter_power: -250 });
         await tick();
@@ -177,12 +182,32 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
         assert.equal(sceneFrames.size, 1);
 
         fixture.state.theme = 'light';
+        fixture.state.chargerLive = false;
+        await tick();
+        assert(speed('battery') < 0, 'fresh battery power does not depend on MPPT telemetry');
         fixture.state.batteries[0].timestamp = new Date(Date.now() - 15000).toISOString();
         await tick();
         assert.match(query('.ss_3d_scene img').getAttribute('src'), /solar_house_light\.webp$/);
         assert.equal(query('.ss_3d_soc strong').textContent, '—');
+        assert.equal(query('.ss_3d_metrics .ss_3d_battery dd').textContent.trim(), '— W');
+        assert(!pulse('battery'));
         assert.match(query('.ss_3d_soc').getAttribute('title'), /Dữ liệu cũ/);
 
+        fixture.state.chargerLive = true;
+        await tick();
+        assert.equal(query('.ss_3d_metrics .ss_3d_battery dt').textContent, 'Sạc pin · ước tính');
+        assert.equal(query('.ss_3d_metrics .ss_3d_battery dd').textContent.trim(), '300 W');
+        assert(speed('battery') > 0);
+        assert.equal(query('.ss_3d_soc strong').textContent, '—');
+
+        fixture.state.batteries[0].timestamp = new Date().toISOString();
+        fixture.state.batteries[0].power = 0;
+        await tick();
+        assert.equal(query('.ss_3d_metrics .ss_3d_battery dt').textContent, 'Công suất pin');
+        assert.equal(query('.ss_3d_metrics .ss_3d_battery dd').textContent.trim(), '0 W');
+        assert(!pulse('battery'));
+        fixture.state.batteries[0].power = -225;
+        fixture.state.batteries[0].timestamp = new Date(Date.now() - 15000).toISOString();
         fixture.state.inverterLive = false;
         fixture.state.chargerLive = false;
         await tick();
@@ -191,6 +216,13 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
         assert.equal(query('.ss_3d_metrics .ss_3d_solar .ss_3d_voltage').textContent.trim(), '— V');
         assert.equal(query('.ss_3d_metrics .ss_3d_grid .ss_3d_voltage').textContent.trim(), '— V');
         assert.match(query('.ss_3d_metrics .ss_3d_grid dd').textContent, /—/);
+        fixture.state.batteries[0].timestamp = new Date().toISOString();
+        fixture.state.batteries.push({ ...fixture.state.batteries[0], id: 2, name: 'Pin 2', power: 40 });
+        await tick();
+        assert.equal(query('.ss_3d_metrics .ss_3d_battery dd').textContent.trim(), '-185 W');
+        fixture.state.batteries[1].timestamp = new Date(Date.now() - 15000).toISOString();
+        await tick();
+        assert.equal(query('.ss_3d_metrics .ss_3d_battery dd').textContent.trim(), '— W');
         query('.ss_view_switch button:first-child').click();
         await tick();
         assert(query('.ss_overview_diagram'));

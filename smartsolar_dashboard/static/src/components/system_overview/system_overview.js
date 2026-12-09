@@ -166,8 +166,9 @@ export class SystemOverview extends Component {
     }
 
     get bmsCards() {
+        const now = this.state.now ?? Date.now();
         return (this.props.batteries || []).map(b => {
-            const age = b.timestamp ? Math.max(0, (this.state.now - Date.parse(b.timestamp)) / 1000) : Infinity;
+            const age = b.timestamp ? Math.max(0, (now - Date.parse(b.timestamp)) / 1000) : Infinity;
             const status = age > b.offline_seconds ? "OFFLINE" : age >= b.stale_seconds ? "STALE" : "ONLINE";
             const readings = b.cells || [];
             const cells = readings.filter(value => typeof value === "number" && Number.isFinite(value));
@@ -292,6 +293,15 @@ export class SystemOverview extends Component {
 
     get sceneMetrics() {
         const { solar_w, solar_v, grid_w, grid_v, acout_w, home_w, bat_flow_w } = this.diagram;
+        const batteries = this.bmsCards;
+        const measuredBatteryPower = batteries.length
+            && batteries.every(b => b.status === "ONLINE" && Number.isFinite(b.power))
+            ? batteries.reduce((total, b) => total + b.power, 0) : null;
+        const batteryPower = measuredBatteryPower ?? bat_flow_w;
+        const estimated = measuredBatteryPower === null && batteryPower !== null;
+        const batteryDischarging = batteryPower < 0;
+        const batteryLabel = this.isPowerActive(batteryPower)
+            ? (batteryDischarging ? "Xả pin" : "Sạc pin") : "Công suất pin";
         return [
             {
                 key: "solar", label: "Pin mặt trời", power: solar_w, voltage: solar_v, voltageLabel: "Điện áp PV",
@@ -311,12 +321,12 @@ export class SystemOverview extends Component {
             },
             {
                 key: "battery",
-                label: this.isPowerActive(bat_flow_w)
-                    ? (this.batReverse ? "Xả pin · ước tính" : "Sạc pin · ước tính")
-                    : "Pin · ước tính",
-                power: bat_flow_w,
-                path: "M 776 505 L 776 534 L 799 550 L 806 550", reverse: this.batReverse,
-                note: this.batteryNote,
+                label: estimated ? `${batteryLabel} · ước tính` : batteryLabel,
+                power: batteryPower, batteries,
+                path: "M 776 505 L 776 534 L 799 550 L 806 550", reverse: batteryDischarging,
+                note: measuredBatteryPower === null
+                    ? `Chưa có đủ số đo mới từ JK BMS. ${this.batteryNote}`
+                    : "Công suất theo số đo của JK BMS.",
             },
         ];
     }

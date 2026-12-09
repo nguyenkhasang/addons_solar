@@ -35,7 +35,7 @@
             </section>
             <t t-if="state.viewMode !== '3d'" t-call="smartsolar.DashboardEnergySummary"/>
             <div class="ss_ops_grid" t-if="hasData" t-att-class="{ ss_ops_3d: state.viewMode === '3d' }">
-                <div class="ss_overview_container"><SystemOverview kpi="state.data.kpi" showBms="false" viewMode="state.viewMode" chargerLive="!!liveCharger" inverterLive="!!liveInverter" devices="state.data.devices" batteries="state.data.bms || []" theme="state.theme" onUpdate.bind="_onOverviewUpdate"/></div>
+                <div class="ss_overview_container"><SystemOverview kpi="state.data.kpi" showBms="false" viewMode="state.viewMode" chargerLive="!!liveCharger" inverterLive="!!liveInverter" devices="state.data.devices" batteries="(state.data.bms || []).filter(battery => !state.systemId || battery.system_id === state.systemId)" theme="state.theme" onUpdate.bind="_onOverviewUpdate"/></div>
                 <div class="ss_status_panel">
                     <div class="ss_panel_header"><div><div class="ss_panel_title"><i class="fa fa-heartbeat"/> Trạng thái vận hành</div><div class="ss_panel_sub">Thiết bị và công suất hiện tại</div></div><span t-att-class="'ss_live_badge ' + connectionState"><span class="ss_live_dot"/><t t-esc="connectionLabel"/></span></div>
 
