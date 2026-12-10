@@ -82,14 +82,16 @@ class TestElectricityTariff(TestCase):
         self.assertEqual(result['payable'], 205308)
         self.assertEqual(result['saved'], 0)
 
-    def test_today_uses_current_monthly_tier_including_vat(self):
+    def test_today_uses_monthly_total_load_tier_including_vat(self):
         tariff = self.tariff()
-        daily = self.daily([10, 5], [398, 10])
+        daily = self.daily([93, 5], [300, 10])
         result = SmartSolarDashboard._build_energy_widgets(
             daily, [0, 0], 3000, daily['labels'][-1], tariff)
         self.assertEqual(result['today_payable'], 37325)  # 10 kWh at tier four plus VAT
         self.assertEqual(result['today_saved'], 18662)  # 5 kWh at the same rate plus VAT
-        self.assertEqual(result['payable'], electricity_bill(408, tariff)['total'])
+        monthly_grid_bill = electricity_bill(310, tariff)['total']
+        self.assertEqual(result['payable'], monthly_grid_bill)
+        self.assertEqual(result['saved'], electricity_bill(408, tariff)['total'] - monthly_grid_bill)
 
     def test_current_rate_at_and_above_each_boundary(self):
         tariff = self.tariff()

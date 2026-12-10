@@ -321,10 +321,11 @@ class SmartSolarDashboard(models.AbstractModel):
         actual = electricity_bill(sum(b for a, b in pairs) if pairs else None, tariff)
         baseline = electricity_bill(sum(a + b for a, b in pairs) if pairs else None, tariff)
         today_saved = today_payable = None
+        month_load_kwh = metrics[2]['month']
         if (today_date and daily['labels'] and daily['labels'][-1] == today_date
-                and metrics[0]['today'] is not None and metrics[1]['today'] is not None):
-            month_grid_kwh = sum(kwh for kwh in daily['grid_kwh'] if kwh is not None)
-            rate = current_electricity_rate(month_grid_kwh, tariff)
+                and metrics[0]['today'] is not None and metrics[1]['today'] is not None
+                and month_load_kwh is not None):
+            rate = current_electricity_rate(month_load_kwh, tariff)
             daily_tariff = dict(tariff, mode='flat', flat_price=rate)
             today_payable = electricity_bill(metrics[0]['today'], daily_tariff)['total']
             today_saved = electricity_bill(metrics[1]['today'], daily_tariff)['total']

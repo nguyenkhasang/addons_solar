@@ -272,7 +272,7 @@
                             <t t-if="energy.billing_scope === 'per_system'"> Cộng tiền của <t t-esc="energy.meter_count"/> hệ thống đang hoạt động; bậc thang tính riêng từng công-tơ.</t>
                             <t t-if="energy.billing_scope === 'shared'"> Tính chung một công-tơ cho tất cả hệ thống.</t>
                             Tiết kiệm tháng này = tiền điện nếu toàn bộ tải dùng lưới − tiền điện lấy lưới.
-                            Hôm nay, điện lấy lưới và điện inverter cấp tải đều được quy đổi theo đơn giá hiện tại của công-tơ.
+                            Ước tính hôm nay dùng đơn giá theo bậc của tổng điện tiêu thụ trong tháng (điện lấy lưới + điện inverter cấp tải).
                             <t t-if="energy.billing_days &lt; energy.days_in_period"> Chỉ tính <t t-esc="energy.billing_days"/>/<t t-esc="energy.days_in_period"/> ngày có đủ dữ liệu.</t>
                             <t t-if="energy.estimated"> Có phần điện năng ước tính từ công suất; chỉ cộng thời gian có dữ liệu.</t>
                         </div>
