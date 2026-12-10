@@ -1,10 +1,23 @@
 """Monthly domestic electricity tariff (rates exclude VAT)."""
+from bisect import bisect_left
 from decimal import Decimal, ROUND_HALF_UP
 
 TIER_LIMITS = (100, 200, 400, 700)
 DEFAULT_RATES = (1901, 2289, 2894, 3456, 3844)
 # Closed monthly ledger snapshots still contain the previous six-tier rates.
 LEGACY_TIER_LIMITS = (50, 100, 200, 300, 400)
+
+
+def _tier_limits(tariff):
+    return LEGACY_TIER_LIMITS if len(tariff['rates']) == 6 else TIER_LIMITS
+
+
+def current_electricity_rate(monthly_kwh, tariff):
+    """Rate of the tier reached by the meter's cumulative grid imports."""
+    if tariff['mode'] == 'flat':
+        return tariff['flat_price']
+    tier = bisect_left(_tier_limits(tariff), Decimal(str(monthly_kwh)))
+    return tariff['rates'][tier]
 
 
 def validate_tariff(tariff):
@@ -32,8 +45,7 @@ def electricity_bill(kwh, tariff):
         subtotal = usage * Decimal(str(tariff['flat_price']))
     else:
         lower = Decimal(0)
-        limits = LEGACY_TIER_LIMITS if len(tariff['rates']) == 6 else TIER_LIMITS
-        for limit, rate in zip((*limits, None), tariff['rates']):
+        for limit, rate in zip((*_tier_limits(tariff), None), tariff['rates']):
             upper = Decimal(limit) if limit is not None else usage
             units = max(Decimal(0), min(usage, upper) - lower)
             subtotal += units * Decimal(str(rate))

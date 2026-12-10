@@ -243,11 +243,11 @@
                             <span class="ss_energy_finance_icon"><i class="fa fa-leaf" aria-hidden="true"/></span>
                             <div class="ss_energy_finance_body">
                                 <span class="ss_energy_finance_label">Đã tiết kiệm</span>
-                                <strong><t t-esc="fmtMoney(energy.saved)"/> <small><t t-esc="state.data.kpi.currency_symbol"/></small></strong>
-                                <span class="ss_energy_caption">Tháng này · ước tính</span>
-                                <div class="ss_energy_finance_today">
-                                    <span>Hôm nay · ước tính</span>
-                                    <b><t t-esc="fmtMoney(energy.today_saved)"/> <small t-if="energy.today_saved != null" t-esc="state.data.kpi.currency_symbol"/></b>
+                                <strong><t t-esc="fmtMoney(energy.today_saved)"/> <small t-if="energy.today_saved != null"><t t-esc="state.data.kpi.currency_symbol"/></small></strong>
+                                <span class="ss_energy_caption">Hôm nay · ước tính</span>
+                                <div class="ss_energy_finance_month">
+                                    <span>Tháng này · ước tính</span>
+                                    <b><t t-esc="fmtMoney(energy.saved)"/> <small t-if="energy.saved != null" t-esc="state.data.kpi.currency_symbol"/></b>
                                 </div>
                             </div>
                         </div>
@@ -255,11 +255,11 @@
                             <span class="ss_energy_finance_icon"><i class="fa fa-money" aria-hidden="true"/></span>
                             <div class="ss_energy_finance_body">
                                 <span class="ss_energy_finance_label">Còn phải trả</span>
-                                <strong><t t-esc="fmtMoney(energy.payable)"/> <small><t t-esc="state.data.kpi.currency_symbol"/></small></strong>
-                                <span class="ss_energy_caption">Tháng này · ước tính</span>
-                                <div class="ss_energy_finance_today">
-                                    <span>Hôm nay · ước tính</span>
-                                    <b><t t-esc="fmtMoney(energy.today_payable)"/> <small t-if="energy.today_payable != null" t-esc="state.data.kpi.currency_symbol"/></b>
+                                <strong><t t-esc="fmtMoney(energy.today_payable)"/> <small t-if="energy.today_payable != null"><t t-esc="state.data.kpi.currency_symbol"/></small></strong>
+                                <span class="ss_energy_caption">Hôm nay · ước tính</span>
+                                <div class="ss_energy_finance_month">
+                                    <span>Tháng này · ước tính</span>
+                                    <b><t t-esc="fmtMoney(energy.payable)"/> <small t-if="energy.payable != null" t-esc="state.data.kpi.currency_symbol"/></b>
                                 </div>
                             </div>
                         </div>
@@ -271,8 +271,8 @@
                             <t t-if="energy.tariff_mode === 'tiered'">Biểu giá sinh hoạt 5 bậc</t><t t-else="">Đơn giá <t t-esc="fmtMoney(energy.price)"/> <t t-esc="state.data.kpi.currency_symbol"/>/kWh</t> · đã gồm VAT <t t-esc="fmtNumber(energy.vat_pct, 2)"/>%.
                             <t t-if="energy.billing_scope === 'per_system'"> Cộng tiền của <t t-esc="energy.meter_count"/> hệ thống đang hoạt động; bậc thang tính riêng từng công-tơ.</t>
                             <t t-if="energy.billing_scope === 'shared'"> Tính chung một công-tơ cho tất cả hệ thống.</t>
-                            Tiết kiệm = tiền điện nếu toàn bộ tải dùng lưới − tiền điện lấy lưới. Tính từ đầu tháng đến hiện tại.
-                            Số hôm nay là phần chênh lệch so với cuối ngày hôm qua theo cùng biểu giá tháng.
+                            Tiết kiệm tháng này = tiền điện nếu toàn bộ tải dùng lưới − tiền điện lấy lưới.
+                            Hôm nay, điện lấy lưới và điện inverter cấp tải đều được quy đổi theo đơn giá hiện tại của công-tơ.
                             <t t-if="energy.billing_days &lt; energy.days_in_period"> Chỉ tính <t t-esc="energy.billing_days"/>/<t t-esc="energy.days_in_period"/> ngày có đủ dữ liệu.</t>
                             <t t-if="energy.estimated"> Có phần điện năng ước tính từ công suất; chỉ cộng thời gian có dữ liệu.</t>
                         </div>

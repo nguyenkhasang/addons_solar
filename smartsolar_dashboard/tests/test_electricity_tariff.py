@@ -1,7 +1,7 @@
 """Tier boundaries, VAT and monthly avoided-cost regression tests."""
 from unittest import TestCase
 from types import SimpleNamespace
-from ..models.electricity_tariff import DEFAULT_RATES, electricity_bill, validate_tariff
+from ..models.electricity_tariff import DEFAULT_RATES, current_electricity_rate, electricity_bill, validate_tariff
 from ..models.smartsolar_dashboard import SmartSolarDashboard
 
 
@@ -82,15 +82,22 @@ class TestElectricityTariff(TestCase):
         self.assertEqual(result['payable'], 205308)
         self.assertEqual(result['saved'], 0)
 
-    def test_today_uses_incremental_monthly_bill_including_vat(self):
+    def test_today_uses_current_monthly_tier_including_vat(self):
         tariff = self.tariff()
-        daily = self.daily([10, 5], [95, 10])
+        daily = self.daily([10, 5], [398, 10])
         result = SmartSolarDashboard._build_energy_widgets(
             daily, [0, 0], 3000, daily['labels'][-1], tariff)
-        earlier_actual = electricity_bill(95, tariff)['total']
-        earlier_baseline = electricity_bill(105, tariff)['total']
-        self.assertEqual(result['today_payable'], result['payable'] - earlier_actual)
-        self.assertEqual(result['today_saved'], result['saved'] - earlier_baseline + earlier_actual)
+        self.assertEqual(result['today_payable'], 37325)  # 10 kWh at tier four plus VAT
+        self.assertEqual(result['today_saved'], 18662)  # 5 kWh at the same rate plus VAT
+        self.assertEqual(result['payable'], electricity_bill(408, tariff)['total'])
+
+    def test_current_rate_at_and_above_each_boundary(self):
+        tariff = self.tariff()
+        for limit, before, after in zip((100, 200, 400, 700), DEFAULT_RATES, DEFAULT_RATES[1:]):
+            self.assertEqual(current_electricity_rate(limit, tariff), before)
+            self.assertEqual(current_electricity_rate(limit + 0.001, tariff), after)
+        tariff.update(mode='flat', flat_price=1700)
+        self.assertEqual(current_electricity_rate(408, tariff), 1700)
 
     def test_today_missing_midnight_and_valid_zero(self):
         daily = self.daily([1, None], [1, 0])

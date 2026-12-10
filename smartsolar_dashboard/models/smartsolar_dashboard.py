@@ -7,7 +7,7 @@ from itertools import groupby
 
 from odoo import models, fields, api, _
 from odoo.addons.smartsolar.models.telemetry_access import execute_telemetry_read
-from .electricity_tariff import DEFAULT_RATES, electricity_bill
+from .electricity_tariff import DEFAULT_RATES, current_electricity_rate, electricity_bill
 
 _UTC7 = timezone(timedelta(hours=7))
 RAW_PV_POWER = "COALESCE((sample_window->'metrics'->'pv_input_w'->>'average')::double precision, pv_voltage * pv_current)"
@@ -323,12 +323,11 @@ class SmartSolarDashboard(models.AbstractModel):
         today_saved = today_payable = None
         if (today_date and daily['labels'] and daily['labels'][-1] == today_date
                 and metrics[0]['today'] is not None and metrics[1]['today'] is not None):
-            # Apply today's usage on top of the month's existing tier usage.
-            earlier = pairs[:-1]
-            earlier_actual = electricity_bill(sum(b for a, b in earlier), tariff)['total']
-            earlier_baseline = electricity_bill(sum(a + b for a, b in earlier), tariff)['total']
-            today_payable = actual['total'] - earlier_actual
-            today_saved = baseline['total'] - earlier_baseline - today_payable
+            month_grid_kwh = sum(kwh for kwh in daily['grid_kwh'] if kwh is not None)
+            rate = current_electricity_rate(month_grid_kwh, tariff)
+            daily_tariff = dict(tariff, mode='flat', flat_price=rate)
+            today_payable = electricity_bill(metrics[0]['today'], daily_tariff)['total']
+            today_saved = electricity_bill(metrics[1]['today'], daily_tariff)['total']
         return {
             'metrics': metrics, 'days_in_period': len(daily['labels']),
             'estimated': any(daily['estimated']),
