@@ -82,15 +82,43 @@ class TestElectricityTariff(TestCase):
         self.assertEqual(result['payable'], 205308)
         self.assertEqual(result['saved'], 0)
 
+    def test_today_uses_incremental_monthly_bill_including_vat(self):
+        tariff = self.tariff()
+        daily = self.daily([10, 5], [95, 10])
+        result = SmartSolarDashboard._build_energy_widgets(
+            daily, [0, 0], 3000, daily['labels'][-1], tariff)
+        earlier_actual = electricity_bill(95, tariff)['total']
+        earlier_baseline = electricity_bill(105, tariff)['total']
+        self.assertEqual(result['today_payable'], result['payable'] - earlier_actual)
+        self.assertEqual(result['today_saved'], result['saved'] - earlier_baseline + earlier_actual)
+
+    def test_today_missing_midnight_and_valid_zero(self):
+        daily = self.daily([1, None], [1, 0])
+        def bill(today):
+            return SmartSolarDashboard._build_energy_widgets(daily, [0, 0], 3000, today)
+
+        today = daily['labels'][-1]
+        self.assertIsNone(bill(today)['today_saved'])
+        self.assertIsNone(bill(today)['today_payable'])
+        daily['inverter_kwh'][-1] = 0
+        self.assertEqual(bill(today)['today_saved'], 0)
+        self.assertEqual(bill(today)['today_payable'], 0)
+        self.assertIsNone(bill('2026-10-03')['today_payable'])
+        self.assertIsNone(bill('2026-10-03')['today_saved'])
+
     def test_separate_meters_do_not_share_tier_allowances(self):
-        bill = SmartSolarDashboard._build_energy_widgets(self.daily([0, 0], [50, 50]),
-                                                        [0, 0], 3000, tariff=self.tariff())
+        daily = self.daily([0, 0], [50, 50])
+        bill = SmartSolarDashboard._build_energy_widgets(
+            daily, [0, 0], 3000, daily['labels'][-1], self.tariff())
         combined = SmartSolarDashboard._sum_meter_bills([bill, bill])
         self.assertEqual(combined['payable'], 410616)
         self.assertNotEqual(combined['payable'], electricity_bill(200, self.tariff())['total'])
         self.assertEqual(combined['meter_count'], 2)
-        unknown = dict(bill, payable=None)
+        self.assertEqual(combined['today_payable'], 205308)
+        self.assertEqual(combined['today_saved'], 0)
+        unknown = dict(bill, payable=None, today_payable=None)
         self.assertIsNone(SmartSolarDashboard._sum_meter_bills([bill, unknown])['payable'])
+        self.assertIsNone(SmartSolarDashboard._sum_meter_bills([bill, unknown])['today_payable'])
 
     def test_settings_load_defaults_and_preserve_explicit_zero_rates_and_vat(self):
         # Legacy persisted settings must not become prices for the new bands.

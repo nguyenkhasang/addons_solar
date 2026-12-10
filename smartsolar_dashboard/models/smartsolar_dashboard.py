@@ -320,11 +320,22 @@ class SmartSolarDashboard(models.AbstractModel):
                  if a is not None and b is not None]
         actual = electricity_bill(sum(b for a, b in pairs) if pairs else None, tariff)
         baseline = electricity_bill(sum(a + b for a, b in pairs) if pairs else None, tariff)
+        today_saved = today_payable = None
+        if (today_date and daily['labels'] and daily['labels'][-1] == today_date
+                and metrics[0]['today'] is not None and metrics[1]['today'] is not None):
+            # Apply today's usage on top of the month's existing tier usage.
+            earlier = pairs[:-1]
+            earlier_actual = electricity_bill(sum(b for a, b in earlier), tariff)['total']
+            earlier_baseline = electricity_bill(sum(a + b for a, b in earlier), tariff)['total']
+            today_payable = actual['total'] - earlier_actual
+            today_saved = baseline['total'] - earlier_baseline - today_payable
         return {
             'metrics': metrics, 'days_in_period': len(daily['labels']),
             'estimated': any(daily['estimated']),
             'saved': baseline['total'] - actual['total'] if baseline and actual else None,
             'payable': actual['total'] if actual else None,
+            'today_saved': today_saved,
+            'today_payable': today_payable,
             'without_solar': baseline['total'] if baseline else None,
             'bill_subtotal': actual['subtotal'] if actual else None,
             'bill_tax': actual['tax'] if actual else None,
@@ -341,9 +352,9 @@ class SmartSolarDashboard(models.AbstractModel):
         settings = settings or self._get_settings()
         daily = self.get_energy_comparison('this_month', system_id, daily_cache, end_at)
         end = end_at or fields.Datetime.now()
+        today = _to_local(end, self._get_system_timezone(system_id)).date().isoformat()
         result = self._build_energy_widgets(
-            daily, daily['pv_kwh'], settings['electricity_price'],
-            _to_local(end, self._get_system_timezone(system_id)).date().isoformat(),
+            daily, daily['pv_kwh'], settings['electricity_price'], today,
             tariff=settings['tariff'])
         result['billing_scope'] = 'single' if system_id else settings['billing_scope']
         if not system_id and settings['billing_scope'] == 'per_system':
@@ -352,8 +363,9 @@ class SmartSolarDashboard(models.AbstractModel):
             bills = []
             for system in systems:
                 readings = self.get_energy_comparison('this_month', system.id, daily_cache, end_at)
+                meter_today = _to_local(end, self._get_system_timezone(system.id)).date().isoformat()
                 bills.append(self._build_energy_widgets(
-                    readings, [None] * len(readings['labels']), settings['electricity_price'],
+                    readings, [None] * len(readings['labels']), settings['electricity_price'], meter_today,
                     tariff=settings['tariff']))
             result.update(self._sum_meter_bills(bills))
         return result
@@ -417,7 +429,7 @@ class SmartSolarDashboard(models.AbstractModel):
     def _sum_meter_bills(bills):
         """Do not present missing meter readings as a fully known zero bill."""
         totals = {}
-        for key in ('saved', 'payable', 'without_solar', 'bill_subtotal', 'bill_tax'):
+        for key in ('saved', 'payable', 'today_saved', 'today_payable', 'without_solar', 'bill_subtotal', 'bill_tax'):
             values = [bill[key] for bill in bills]
             totals[key] = sum(values) if values and all(v is not None for v in values) else None
         totals['billing_days'] = min((bill['billing_days'] for bill in bills), default=0)
