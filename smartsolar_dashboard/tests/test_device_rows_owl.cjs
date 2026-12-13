@@ -16,8 +16,8 @@ class DeviceRows extends w.owl.Component {
     static template='DeviceRows';
     setup(){this.state=w.owl.useState({systemId:1,data});this._deviceRealtime=new Map();this.action={doAction:a=>{clicked=a.res_id;}};}
 }
-for(const name of ['_updateDeviceFromRealtime','_refreshDeviceHealth','_refreshBmsConnection','deviceDotClass',
-    'deviceSyncLabel','deviceSyncDetails','fmtNumber','deviceTypeLabel','onDeviceClick','bmsSyncLabel','bmsConnectionLabel'])
+for(const name of ['_updateDeviceFromRealtime','_updateBmsFromRealtime','_refreshDeviceHealth','_refreshBmsConnection','deviceDotClass',
+    'deviceSyncLabel','deviceSyncDetails','fmtNumber','deviceTypeLabel','onDeviceClick','bmsSyncLabel','bmsConnectionLabel','bmsDotClass'])
     DeviceRows.prototype[name]=w.Dashboard.prototype[name];
 for(const name of ['connectionBatteries','connectionTotals','onlinePercent','offlineDeviceNames','connectionState'])
     Object.defineProperty(DeviceRows.prototype, name, Object.getOwnPropertyDescriptor(w.Dashboard.prototype, name));
@@ -56,8 +56,20 @@ const tick=async()=>{await new Promise(r=>w.requestAnimationFrame(()=>w.requestA
     await tick();
     assert(rows()[2].classList.contains('status_offline'));
     assert(card.offlineDeviceNames.includes('Pin JK'));
-    card.state.data.bms[0] = {...card.state.data.bms[0],status:'online',last_seen:new Date(seen + 60_002).toISOString()};
+    const dot = () => rows()[2].querySelector('.ss_device_dot');
+    assert(!dot().classList.contains('pulse-a'));
+    const resumed = {...card.state.data.bms[0],status:'online',last_seen:new Date(seen + 60_002).toISOString()};
+    card._updateBmsFromRealtime(resumed);
     await tick();
     assert(rows()[2].classList.contains('status_online'));
+    assert(dot().classList.contains('pulse-a'));
+    card._updateBmsFromRealtime(resumed);
+    await tick();
+    assert(dot().classList.contains('pulse-a'));
+    card._updateBmsFromRealtime({...resumed,last_seen:new Date(seen + 61_002).toISOString()});
+    await tick();
+    assert(dot().classList.contains('pulse-b'));
+    assert(!dot().classList.contains('pulse-a'));
+    assert(!rows()[0].querySelector('.ss_device_dot').classList.contains('pulse-b'));
     app.destroy();dom.window.close();console.log('PASS Owl device rows: reactive bus values, zero, warning, time, compact markup and device click');
 })().catch(e=>{console.error(e);dom.window.close();process.exit(1);});

@@ -67,7 +67,7 @@
                             <div t-foreach="connectionBatteries" t-as="battery" t-key="battery.id"
                                  class="ss_device_row ss_bms_connection_row" t-att-class="'status_' + battery.status">
                                 <div class="ss_device_identity">
-                                    <span class="ss_device_dot" t-att-class="battery.status"/>
+                                    <span class="ss_device_dot" t-att-class="bmsDotClass(battery)"/>
                                     <span class="ss_device_name" t-esc="battery.name"/>
                                     <span class="ss_device_meta">BMS</span>
                                 </div>

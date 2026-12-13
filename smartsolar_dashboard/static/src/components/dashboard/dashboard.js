@@ -576,8 +576,7 @@ export class SmartSolarDashboard extends Component {
         this.busService.subscribe("smartsolar_data", this._realtimeCallback);
         this._bmsCallback = (payload) => {
             if (!this.state.data || !inScope(payload)) return;
-            const existing = this.state.data.bms || [];
-            this.state.data.bms = [...existing.filter(b => b.id !== payload.id), payload].sort((a, b) => a.id - b.id);
+            this._updateBmsFromRealtime(payload);
             confirmReception();
         };
         this.busService.subscribe("smartsolar_bms", this._bmsCallback);
@@ -754,6 +753,17 @@ export class SmartSolarDashboard extends Component {
         if (data.kpi.offline_devices !== offline) data.kpi.offline_devices = offline;
     }
 
+    _updateBmsFromRealtime(payload) {
+        const existing = this.state.data.bms || [];
+        const previous = existing.find(battery => battery.id === payload.id);
+        const seen = Date.parse(payload.last_seen || payload.timestamp);
+        const previousSeen = Date.parse(previous?.last_seen || previous?.timestamp);
+        if (seen < previousSeen || (previous?.busPulse && seen === previousSeen)) return;
+        const battery = { ...payload, busPulse: previous?.busPulse === "a" ? "b" : "a" };
+        this.state.data.bms = [...existing.filter(item => item.id !== battery.id), battery]
+            .sort((a, b) => a.id - b.id);
+    }
+
     _refreshBmsConnection(now) {
         const batteries = this.state.data.bms;
         const updated = batteries.map(battery => {
@@ -780,6 +790,10 @@ export class SmartSolarDashboard extends Component {
 
     bmsConnectionLabel(status) {
         return { online: "Đang kết nối", stale: "Dữ liệu cũ", offline: "Mất kết nối" }[status] || "Đang chờ dữ liệu";
+    }
+
+    bmsDotClass(battery) {
+        return battery.status === "online" && battery.busPulse ? `online pulse-${battery.busPulse}` : battery.status;
     }
 
     deviceDotClass(dev) {
