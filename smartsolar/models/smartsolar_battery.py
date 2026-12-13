@@ -88,6 +88,7 @@ class SmartSolarBattery(models.Model):
         current = state.get('current')
         state.update(id=self.id, name=self.name, system_id=self.system_id.id,
                      bms_model=self.bms_model, firmware=self.firmware,
+                     last_seen=self.last_seen.isoformat() + 'Z' if self.last_seen else None,
                      age_seconds=age, status=connection_status(age, self.stale_seconds, self.offline_seconds),
                      stale_seconds=self.stale_seconds, offline_seconds=self.offline_seconds,
                      history_enabled=self.history_enabled, history_interval=self.history_interval,

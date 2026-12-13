@@ -16,8 +16,11 @@ class DeviceRows extends w.owl.Component {
     static template='DeviceRows';
     setup(){this.state=w.owl.useState({systemId:1,data});this._deviceRealtime=new Map();this.action={doAction:a=>{clicked=a.res_id;}};}
 }
-for(const name of ['_updateDeviceFromRealtime','_refreshDeviceHealth','deviceDotClass','deviceSyncLabel','deviceSyncDetails','fmtNumber','deviceTypeLabel','onDeviceClick'])
+for(const name of ['_updateDeviceFromRealtime','_refreshDeviceHealth','_refreshBmsConnection','deviceDotClass',
+    'deviceSyncLabel','deviceSyncDetails','fmtNumber','deviceTypeLabel','onDeviceClick','bmsSyncLabel','bmsConnectionLabel'])
     DeviceRows.prototype[name]=w.Dashboard.prototype[name];
+for(const name of ['connectionBatteries','connectionTotals','onlinePercent','offlineDeviceNames','connectionState'])
+    Object.defineProperty(DeviceRows.prototype, name, Object.getOwnPropertyDescriptor(w.Dashboard.prototype, name));
 const xml=fs.readFileSync(root+'/smartsolar_dashboard/static/src/components/dashboard/dashboard.xml','utf8');
 const document = new w.DOMParser().parseFromString(xml, 'text/xml');
 const panel = new w.XMLSerializer().serializeToString(document.querySelector('.ss_device_panel'));
@@ -33,5 +36,28 @@ const tick=async()=>{await new Promise(r=>w.requestAnimationFrame(()=>w.requestA
     await tick();assert(rows()[1].textContent.includes('12:00:02'));assert(rows()[1].classList.contains('status_online'));
     assert.equal(card.state.data.devices[1].power,0);
     rows()[1].click();assert.equal(clicked,2);assert.equal(rows().length,2);
+    const seen = Date.parse('2026-10-14T05:00:02Z');
+    card.state.data.bms = [
+        {id:1,system_id:1,name:'Pin JK',soc:0,status:'online',last_seen:new Date(seen).toISOString(),stale_seconds:10,offline_seconds:60},
+        {id:2,system_id:2,name:'Pin khác',status:'online'},
+    ];
+    await tick();
+    assert.equal(rows().length,3);
+    assert(rows()[2].textContent.includes('Pin JK'));
+    assert(rows()[2].textContent.includes('0%'));
+    assert(rows()[2].textContent.includes('12:00:02'));
+    assert.equal(card.connectionTotals.online,3);
+    assert.equal(card.onlinePercent,100);
+    card._refreshDeviceHealth(seen + 10_000);
+    await tick();
+    assert(rows()[2].classList.contains('status_stale'));
+    assert.equal(card.connectionTotals.stale,1);
+    card._refreshDeviceHealth(seen + 60_001);
+    await tick();
+    assert(rows()[2].classList.contains('status_offline'));
+    assert(card.offlineDeviceNames.includes('Pin JK'));
+    card.state.data.bms[0] = {...card.state.data.bms[0],status:'online',last_seen:new Date(seen + 60_002).toISOString()};
+    await tick();
+    assert(rows()[2].classList.contains('status_online'));
     app.destroy();dom.window.close();console.log('PASS Owl device rows: reactive bus values, zero, warning, time, compact markup and device click');
 })().catch(e=>{console.error(e);dom.window.close();process.exit(1);});

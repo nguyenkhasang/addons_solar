@@ -40,11 +40,22 @@
                     <div class="ss_panel_header"><div><div class="ss_panel_title"><i class="fa fa-heartbeat"/> Trạng thái vận hành</div><div class="ss_panel_sub">Thiết bị và công suất hiện tại</div></div><span t-att-class="'ss_live_badge ' + connectionState"><span class="ss_live_dot"/><t t-esc="connectionLabel"/></span></div>
 
                     <!-- Sức khỏe thiết bị -->
-                    <div class="ss_health_block"><div class="ss_health_ring" t-att-style="'--health:' + onlinePercent + '%'"><div><strong><t t-esc="onlinePercent"/>%</strong><span>kết nối</span></div></div><div class="ss_health_stats"><div class="ss_health_row"><span>Thiết bị đang kết nối</span><strong><t t-esc="state.data.kpi.online_devices"/> / <t t-esc="state.data.kpi.total_devices"/></strong></div><div class="ss_health_row"><span>Thiết bị mất kết nối</span><strong t-att-class="{ danger: state.data.kpi.offline_devices > 0 }"><t t-esc="offlineDeviceNames"/></strong></div><div class="ss_health_row"><span>Cảnh báo nhiệt</span><strong t-att-class="{ danger: hotDeviceCount > 0 }"><t t-esc="hotDeviceCount"/> thiết bị</strong></div></div></div>
+                    <div class="ss_health_block">
+                        <t t-set="connections" t-value="connectionTotals"/>
+                        <div class="ss_health_ring" t-att-style="'--health:' + onlinePercent + '%'">
+                            <div><strong><t t-esc="onlinePercent"/>%</strong><span>kết nối</span></div>
+                        </div>
+                        <div class="ss_health_stats">
+                            <div class="ss_health_row"><span>Thiết bị đang kết nối</span><strong><t t-esc="connections.online"/> / <t t-esc="connections.total"/></strong></div>
+                            <div class="ss_health_row"><span>Thiết bị mất kết nối</span><strong t-att-class="{ danger: connections.offline > 0 }"><t t-esc="offlineDeviceNames"/></strong></div>
+                            <div class="ss_health_row" t-if="connections.stale"><span>BMS có dữ liệu cũ</span><strong t-esc="connections.stale"/></div>
+                            <div class="ss_health_row"><span>Cảnh báo nhiệt</span><strong t-att-class="{ danger: hotDeviceCount > 0 }"><t t-esc="hotDeviceCount"/> thiết bị</strong></div>
+                        </div>
+                    </div>
 
                     <div class="ss_device_panel" aria-label="Thiết bị hiện tại">
                         <div class="ss_device_list" tabindex="0" aria-label="Danh sách thiết bị và công suất hiện tại">
-                            <div class="ss_empty" t-if="!state.data.devices.length">Chưa có thiết bị</div>
+                            <div class="ss_empty" t-if="!state.data.devices.length and !connectionBatteries.length">Chưa có thiết bị</div>
                             <t t-foreach="state.data.devices" t-as="dev" t-key="dev.id">
                                 <button type="button" class="ss_device_row" t-att-class="'status_' + dev.status" t-on-click="() => this.onDeviceClick(dev.id)" t-att-title="dev.name + ' · ' + dev.system_name">
                                     <div class="ss_device_identity"><span class="ss_device_dot" t-att-class="deviceDotClass(dev)"/><span class="ss_device_name" t-esc="dev.name"/><span class="ss_device_meta" t-esc="deviceTypeLabel(dev.type)"/></div>
@@ -53,6 +64,22 @@
                                     <div class="ss_device_sync" t-att-title="deviceSyncDetails(dev)"><i class="fa fa-clock-o"/><strong t-esc="deviceSyncLabel(dev.last_sync)"/></div>
                                 </button>
                             </t>
+                            <div t-foreach="connectionBatteries" t-as="battery" t-key="battery.id"
+                                 class="ss_device_row ss_bms_connection_row" t-att-class="'status_' + battery.status">
+                                <div class="ss_device_identity">
+                                    <span class="ss_device_dot" t-att-class="battery.status"/>
+                                    <span class="ss_device_name" t-esc="battery.name"/>
+                                    <span class="ss_device_meta">BMS</span>
+                                </div>
+                                <div class="ss_device_metric"><strong t-esc="bmsConnectionLabel(battery.status)"/></div>
+                                <div class="ss_device_metric">
+                                    <strong t-if="battery.status === 'online' and battery.soc != null"><t t-esc="fmtNumber(battery.soc, 0)"/>%</strong>
+                                    <strong t-else="">—</strong>
+                                </div>
+                                <div class="ss_device_sync" title="Nhận mẫu gần nhất">
+                                    <i class="fa fa-clock-o"/><strong t-esc="bmsSyncLabel(battery.last_seen || battery.timestamp)"/>
+                                </div>
+                            </div>
                         </div>
                     </div>
 

@@ -718,6 +718,7 @@ export class SmartSolarDashboard extends Component {
     _refreshDeviceHealth(now = Date.now()) {
         const data = this.state.data;
         if (!data?.devices || !data.kpi) return;
+        if (data.bms?.length) this._refreshBmsConnection(now);
         let changed = false;
         let online = 0;
         let offline = 0;
@@ -751,6 +752,34 @@ export class SmartSolarDashboard extends Component {
         if (data.kpi.total_devices !== devices.length) data.kpi.total_devices = devices.length;
         if (data.kpi.online_devices !== online) data.kpi.online_devices = online;
         if (data.kpi.offline_devices !== offline) data.kpi.offline_devices = offline;
+    }
+
+    _refreshBmsConnection(now) {
+        const batteries = this.state.data.bms;
+        const updated = batteries.map(battery => {
+            const seen = Date.parse(battery.last_seen || battery.timestamp);
+            if (!Number.isFinite(seen)) return battery;
+            const age = Math.max(0, (now - seen) / 1000);
+            let status = "online";
+            if (age > battery.offline_seconds) status = "offline";
+            else if (age >= battery.stale_seconds) status = "stale";
+            return status === battery.status ? battery : { ...battery, status };
+        });
+        if (updated.some((battery, index) => battery !== batteries[index])) {
+            this.state.data.bms = updated;
+        }
+    }
+
+    bmsSyncLabel(value) {
+        const seen = Date.parse(value);
+        if (!Number.isFinite(seen)) return "—";
+        return new Date(seen).toLocaleTimeString("vi-VN", {
+            timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", second: "2-digit",
+        });
+    }
+
+    bmsConnectionLabel(status) {
+        return { online: "Đang kết nối", stale: "Dữ liệu cũ", offline: "Mất kết nối" }[status] || "Đang chờ dữ liệu";
     }
 
     deviceDotClass(dev) {
@@ -1526,9 +1555,24 @@ export class SmartSolarDashboard extends Component {
     // ------------------------------------------------------------------
     // Live Status computed properties
     // ------------------------------------------------------------------
+    get connectionBatteries() {
+        return (this.state.data?.bms || []).filter(battery =>
+            !this.state.systemId || battery.system_id === this.state.systemId);
+    }
+
+    get connectionTotals() {
+        const kpi = this.state.data?.kpi;
+        const batteries = this.connectionBatteries;
+        return {
+            total: (kpi?.total_devices || 0) + batteries.length,
+            online: (kpi?.online_devices || 0) + batteries.filter(b => b.status === "online").length,
+            offline: (kpi?.offline_devices || 0) + batteries.filter(b => b.status === "offline").length,
+            stale: batteries.filter(b => b.status === "stale").length,
+        };
+    }
+
     get onlinePercent() {
-        const total = this.state.data?.kpi?.total_devices || 0;
-        const online = this.state.data?.kpi?.online_devices || 0;
+        const { total, online } = this.connectionTotals;
         return total > 0 ? Math.round(online / total * 100) : 0;
     }
 
@@ -1609,20 +1653,23 @@ export class SmartSolarDashboard extends Component {
     }
 
     get offlineDeviceNames() {
-        const offline = (this.state.data?.devices || []).filter(d => d.status === "offline");
+        const offline = [...(this.state.data?.devices || []), ...this.connectionBatteries]
+            .filter(d => d.status === "offline");
         if (!offline.length) return this.connectionState === "waiting" ? "Đang chờ dữ liệu" : "Không có";
         return offline.map(d => d.name).join(", ");
     }
 
     get connectionState() {
-        const kpi = this.state.data?.kpi;
-        if (kpi?.online_devices) return kpi.offline_devices ? "partial" : "online";
-        if (kpi?.offline_devices && kpi.offline_devices === kpi.total_devices) return "offline";
+        const { online, offline, stale, total } = this.connectionTotals;
+        if (offline && offline === total) return "offline";
+        if (stale || (online && offline)) return "partial";
+        if (online) return "online";
         return "waiting";
     }
 
     get connectionLabel() {
-        return {online: "Đang nhận dữ liệu", partial: "Một phần mất kết nối",
+        return {online: "Đang nhận dữ liệu",
+            partial: this.connectionTotals.offline ? "Một phần mất kết nối" : "Có dữ liệu cũ",
             offline: "Mất kết nối", waiting: "Đang chờ dữ liệu"}[this.connectionState];
     }
 
