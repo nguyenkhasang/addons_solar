@@ -5,7 +5,9 @@
 - Test tầng service/tool: dùng TransactionCase của Odoo (cần env + DB tạm).
 Chạy: odoo --test-enable --test-tags smartsolar_ai -i smartsolar_ai
 """
+from copy import deepcopy
 from datetime import datetime
+import json
 
 from odoo.tests import TransactionCase, tagged
 
@@ -445,3 +447,44 @@ class TestToolLayer(TransactionCase):
         specs = OpenAIAdapter(self.reg).tool_specs()
         self.assertTrue(all(s['type'] == 'function' for s in specs))
         self.assertEqual(len(specs), len(self.reg.names()))
+
+    def test_mcp_specs_compact_without_losing_constraints(self):
+        from odoo.addons.smartsolar_ai.adapters.mcp_adapter import MCPAdapter
+
+        raw = self.reg.specs()
+        original = deepcopy(raw)
+
+        class Registry:
+            def specs(self):
+                return raw
+
+        compact = MCPAdapter(Registry()).list_tools()['tools']
+        self.assertEqual(raw, original)
+        self.assertEqual([s['name'] for s in compact], [s['name'] for s in raw])
+        self.assertLess(
+            len(json.dumps(compact, ensure_ascii=False)),
+            len(json.dumps(raw, ensure_ascii=False)) * 0.75,
+        )
+
+        def without_descriptions(value):
+            if isinstance(value, dict):
+                return {key: without_descriptions(item) for key, item in value.items()
+                        if key != 'description'}
+            if isinstance(value, list):
+                return [without_descriptions(item) for item in value]
+            return value
+
+        common = {'start', 'end', 'a_start', 'a_end', 'b_start', 'b_end',
+                  'device_id', 'system_id', 'metric', 'metrics'}
+        for tool, spec in zip(compact, raw):
+            schema = tool['inputSchema']
+            self.assertEqual(schema['required'], spec['parameters']['required'])
+            self.assertFalse(schema['additionalProperties'])
+            self.assertEqual(set(schema['properties']), set(spec['parameters']['properties']))
+            for name, prop in spec['parameters']['properties'].items():
+                expected = without_descriptions(prop) if name in common else prop
+                self.assertEqual(schema['properties'][name], expected)
+            if {'start', 'end', 'a_start', 'a_end', 'b_start', 'b_end'} & set(schema['properties']):
+                self.assertIn('không tự trừ 7 giờ', tool['description'])
+            if {'metric', 'metrics'} & set(schema['properties']):
+                self.assertIn('list_metrics', tool['description'])
