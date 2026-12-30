@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
     <t t-name="smartsolar.SystemOverview">
-        <div class="ss_overview_wrap" t-att-class="{ dark: props.theme === 'dark', light: props.theme !== 'dark', ss_bms_panel: props.showDiagram === false, ss_bms_compact: props.compact === true, ss_overview_3d: props.viewMode === '3d' }">
-            <section class="ss_3d" t-if="props.showDiagram !== false and props.viewMode === '3d'" aria-label="Sơ đồ hệ thống 3D">
+        <div class="ss_overview_wrap" t-att-class="{ dark: props.theme === 'dark', light: props.theme !== 'dark', ss_bms_panel: props.showDiagram === false, ss_bms_compact: props.compact === true, ss_overview_3d: is3dView }">
+            <section class="ss_3d" t-if="props.showDiagram !== false and is3dView" aria-label="Sơ đồ hệ thống 3D">
                 <t t-set="metrics" t-value="sceneMetrics"/>
                 <div class="ss_3d_scene">
-                    <img t-att-src="props.theme === 'dark' ? '/smartsolar_dashboard/static/src/img/solar_house.webp' : '/smartsolar_dashboard/static/src/img/solar_house_light.webp'" width="1200" height="800" decoding="async" alt=""/>
-                    <svg t-ref="sceneWires" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" aria-hidden="true">
+                    <img t-att-src="sceneConfig.image" t-att-width="sceneConfig.width" t-att-height="sceneConfig.height" decoding="async" alt=""/>
+                    <svg t-ref="sceneWires" xmlns="http://www.w3.org/2000/svg" t-att-viewBox="sceneConfig.viewBox" aria-hidden="true">
                         <t t-foreach="metrics" t-as="metric" t-key="metric.key">
                             <g t-if="metric.path" t-att-class="'ss_3d_' + metric.key">
                                 <path t-att-d="metric.path" class="ss_3d_wire" t-att-class="{ active: isPowerActive(metric.power) }"/>
@@ -33,7 +33,7 @@
                 </div>
             </section>
             <div class="ss_overview_title" t-elif="props.showDiagram !== false">Sơ đồ hệ thống</div>
-            <div class="ss_overview_diagram" t-if="props.showDiagram !== false and props.viewMode !== '3d'">
+            <div class="ss_overview_diagram" t-if="props.showDiagram !== false and !is3dView">
                 <div class="ss_ov_node ss_ov_solar" t-att-class="{ active: solarActive }">
                     <div class="ss_ov_icon_wrap solar"><i class="fa fa-sun-o ss_ov_fallback_icon"/></div>
                     <div class="ss_ov_label">PV</div>

@@ -100,9 +100,9 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
         assert(!query('.ss_3d_scene img'));
         card.updateFromRealtime({ device_type: 'charge_power', pv_input_power: 600, pv_voltage: 76.4, bat_voltage: 50, bat_current: 10 });
         card.updateFromRealtime({ device_type: 'grid_tie_inverter', output_power: 200, limiter_power: 13, ac_voltage: 228.6 });
-        query('.ss_view_switch button:last-child').click();
+        query('.ss_view_switch button[data-view-mode="3d"]').click();
         await tick();
-        assert.equal(query('.ss_view_switch button:last-child').getAttribute('aria-pressed'), 'true');
+        assert.equal(query('.ss_view_switch button[data-view-mode="3d"]').getAttribute('aria-pressed'), 'true');
         assert.equal(win.localStorage.getItem('smartsolar_view_mode'), '3d');
         assert.equal(fixture._overviewComponent, card);
         assert(!query('.ss_overview_diagram'));
@@ -223,12 +223,23 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
         fixture.state.batteries[1].timestamp = new Date(Date.now() - 15000).toISOString();
         await tick();
         assert.equal(query('.ss_3d_metrics .ss_3d_battery dd').textContent.trim(), '— W');
-        query('.ss_view_switch button:first-child').click();
+        query('.ss_view_switch button[data-view-mode="2d"]').click();
         await tick();
         assert(query('.ss_overview_diagram'));
         assert(!query('.ss_3d_scene img'));
         assert.equal(sceneFrames.size, 0);
         assert.equal(win.localStorage.getItem('smartsolar_view_mode'), '2d');
+
+        query('.ss_view_switch button[data-view-mode="3d2"]').click();
+        await tick();
+        assert.equal(query('.ss_view_switch button[data-view-mode="3d2"]').getAttribute('aria-pressed'), 'true');
+        assert.equal(win.localStorage.getItem('smartsolar_view_mode'), '3d2');
+        assert(!query('.ss_overview_diagram'));
+        assert.equal(query('.ss_3d_scene svg').getAttribute('viewBox'), '0 0 1344 756');
+        assert.match(query('.ss_3d_scene img').getAttribute('src'), /solar_house_3d2\.webp$/);
+        assert.equal(query('.ss_3d_scene img').getAttribute('width'), '1344');
+        assert.equal(query('.ss_3d_scene img').getAttribute('height'), '756');
+        assert.equal(win.document.querySelectorAll('.ss_3d_scene .ss_3d_metrics dt').length, 5);
     } finally {
         app?.destroy();
         win.close();

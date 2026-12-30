@@ -199,6 +199,41 @@ export class SystemOverview extends Component {
             ? "Ước tính từ PV trừ đầu ra inverter; chưa trừ tổn hao bộ sạc và inverter."
             : "Ước tính từ điện áp × dòng MPPT do thiết bị gửi, trừ AC OUT. Chưa đối chiếu BMS hoặc xác minh độ chính xác dòng MPPT; chưa tính tổn hao inverter.";
     }
+    get is3dView() {
+        return this.props.viewMode === "3d" || this.props.viewMode === "3d2";
+    }
+
+    get sceneConfig() {
+        if (this.props.viewMode === "3d2") {
+            return {
+                image: "/smartsolar_dashboard/static/src/img/solar_house_3d2.webp",
+                viewBox: "0 0 1344 756",
+                width: 1344,
+                height: 756,
+                paths: {
+                    solar: "M 820 310 C 815 315 808 324 805 334 C 802 344 804 354 808 362 C 813 370 813 380 811 390 C 809 400 812 411 813 421",
+                    grid: "M 262 324 L 262 348 C 262 362 268 372 280 376 C 292 380 306 374 324 367 C 344 359 362 357 382 352 C 398 348 410 348 416 345",
+                    home: "M 800 488 L 800 500 C 800 510 795 518 786 521 C 774 524 758 519 742 518 C 720 516 700 514 680 512 C 662 510 644 511 630 509",
+                    battery: "M 822 488 L 825 504 C 826 512 829 520 837 524 C 843 528 850 529 855 528",
+                },
+            };
+        }
+        return {
+            image: this.props.theme === "dark"
+                ? "/smartsolar_dashboard/static/src/img/solar_house.webp"
+                : "/smartsolar_dashboard/static/src/img/solar_house_light.webp",
+            viewBox: "0 0 1200 800",
+            width: 1200,
+            height: 800,
+            paths: {
+                solar: "M 783 336 L 776 362 L 755 374 L 755 417",
+                grid: "M 136 226 L 139 329 Q 139 337 147 337 L 675 351 Q 702 352 730 359 Q 742 362 742 377 L 742 417",
+                home: "M 754 505 L 754 544 L 717 564 L 595 556 L 516 539 L 499 525",
+                battery: "M 776 505 L 776 534 L 799 550 L 806 550",
+            },
+        };
+    }
+
     get sampleTimesNote() {
         const times = [];
         if (this.state.charger_at) times.push(`MPPT: ${this.state.charger_at}`);
@@ -293,6 +328,7 @@ export class SystemOverview extends Component {
 
     get sceneMetrics() {
         const { solar_w, solar_v, grid_w, grid_v, acout_w, home_w, bat_flow_w } = this.diagram;
+        const scene = this.sceneConfig;
         const batteries = this.bmsCards;
         const measuredBatteryPower = batteries.length
             && batteries.every(b => b.status === "ONLINE" && Number.isFinite(b.power))
@@ -305,25 +341,25 @@ export class SystemOverview extends Component {
         return [
             {
                 key: "solar", label: "Pin mặt trời", power: solar_w, voltage: solar_v, voltageLabel: "Điện áp PV",
-                path: "M 783 336 L 776 362 L 755 374 L 755 417",
+                path: scene.paths.solar,
             },
             {
                 key: "grid", label: this.gridReverse ? "Đẩy lên lưới" : "Lấy lưới", power: grid_w,
                 voltage: grid_v, voltageLabel: "Điện áp AC",
                 path: this.gridReverse || grid_w > SCENE_GRID_IMPORT_THRESHOLD_W
-                    ? "M 136 226 L 139 329 Q 139 337 147 337 L 675 351 Q 702 352 730 359 Q 742 362 742 377 L 742 417" : null,
+                    ? scene.paths.grid : null,
                 reverse: this.gridReverse,
             },
             { key: "inverter", label: "Hòa lưới", power: acout_w },
             {
                 key: "home", label: "Tải nhà", power: home_w,
-                path: "M 754 505 L 754 544 L 717 564 L 595 556 L 516 539 L 499 525",
+                path: scene.paths.home,
             },
             {
                 key: "battery",
                 label: estimated ? `${batteryLabel} · ước tính` : batteryLabel,
                 power: batteryPower, batteries,
-                path: "M 776 505 L 776 534 L 799 550 L 806 550", reverse: batteryDischarging,
+                path: scene.paths.battery, reverse: batteryDischarging,
                 note: measuredBatteryPower === null
                     ? `Chưa có đủ số đo mới từ JK BMS. ${this.batteryNote}`
                     : "Công suất theo số đo của JK BMS.",
