@@ -314,7 +314,7 @@ export class SystemOverview extends Component {
                     ? "M 136 226 L 139 329 Q 139 337 147 337 L 675 351 Q 702 352 730 359 Q 742 362 742 377 L 742 417" : null,
                 reverse: this.gridReverse,
             },
-            { key: "inverter", label: "Inverter", power: acout_w },
+            { key: "inverter", label: "Hòa lưới", power: acout_w },
             {
                 key: "home", label: "Tải nhà", power: home_w,
                 path: "M 754 505 L 754 544 L 717 564 L 595 556 L 516 539 L 499 525",
