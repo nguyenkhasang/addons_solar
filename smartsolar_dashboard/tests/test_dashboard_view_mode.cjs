@@ -27,9 +27,18 @@ test('3D layouts place energy and status independently', () => {
         assert(children.indexOf(energyInside) < children.indexOf(status));
         assert.equal(energyBelow.getAttribute('t-call'), 'smartsolar.DashboardEnergySummary');
         assert.equal(energyBelow.getAttribute('t-if'), "state.viewMode === '3d'");
+        const tempDetails = xml.querySelector('.ss_status_temp_collapse');
+        assert.equal(tempDetails.getAttribute('t-if'), "state.viewMode === '3d2'");
+        assert(!tempDetails.hasAttribute('open'));
+        assert.equal(tempDetails.querySelector('summary').textContent.trim(), 'Nhiệt độ');
+        const legacyTemp = [...xml.querySelectorAll('t')].find(el => el.getAttribute('t-if') === "state.viewMode !== '3d2'");
+        assert(legacyTemp.textContent.includes('Nhiệt độ'));
+        const bmsPanel = [...xml.querySelectorAll('SystemOverview')].find(el => el.getAttribute('showDiagram') === 'false');
+        assert.equal(bmsPanel.getAttribute('viewMode'), 'state.viewMode');
         const scss = fs.readFileSync(path.join(components, 'dashboard/dashboard.scss'), 'utf8');
         assert(scss.includes('.ss_ops_grid.ss_ops_3d2 {'));
-        assert(scss.includes('grid-template-areas: "overview energy" "status status"'));
+        assert(scss.includes('grid-template-areas: "status status" "overview energy"'));
+        assert(scss.includes('grid-template-areas: "status" "overview" "energy"'));
         assert(!scss.includes('.ss_ops_grid.ss_ops_3d {'));
     } finally {
         dom.window.close();

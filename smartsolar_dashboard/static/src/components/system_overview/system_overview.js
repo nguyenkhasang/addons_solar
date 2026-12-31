@@ -187,6 +187,9 @@ export class SystemOverview extends Component {
                 ageLabel: Number.isFinite(age) ? `${Math.floor(age)} giây trước` : "Chưa có mẫu" };
         });
     }
+    get compactBms() {
+        return this.props.showDiagram === false && this.props.viewMode === "3d2";
+    }
     fmtBms(value, digits = 3) {
         return value == null || !Number.isFinite(Number(value)) ? "—" : Number(value).toFixed(digits);
     }

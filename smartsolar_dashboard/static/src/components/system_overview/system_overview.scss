@@ -132,3 +132,43 @@
     .ss_ov_bms_cell_details summary { cursor: pointer; font-size: 12px; color: var(--ov-title); width: fit-content; padding: 6px 0; }
     .ss_ov_bms_cell_details[open] summary { margin-bottom: 6px; }
 }
+
+.ss_overview_wrap.ss_bms_panel.ss_bms_compact {
+    .ss_ov_bms_card { display: block; }
+    .ss_ov_bms_card + .ss_ov_bms_card { margin-top: 12px; padding-top: 12px; }
+    .ss_bms_compact_head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 10px; }
+    .ss_bms_compact_head .ss_ov_bms_header { flex: 0 1 auto; align-items: center; gap: 8px; margin: 0; padding-top: 0; border-top: none; }
+    .ss_ov_bms_header strong { flex: 0 1 auto; font-size: 13px; }
+    .ss_ov_bms_status { padding: 2px 8px; border: 1px solid var(--ov-line); border-radius: 999px; font-size: 11px; }
+    .ss_bms_compact_live { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--ov-title); }
+    .ss_ov_bms_flow_state { gap: 5px; }
+    .ss_ov_bms_age { margin: 0; }
+    .ss_bms_compact_metrics { display: grid; grid-template-columns: minmax(0, 1.15fr) repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .ss_bms_metric { min-width: 0; padding: 8px 10px; background: var(--ov-card-bg); border: 1px solid var(--ov-card-border); border-radius: 8px; }
+    .ss_bms_metric > span { display: block; margin-bottom: 3px; color: var(--ov-title); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+    .ss_bms_metric strong { display: block; overflow: hidden; color: var(--ov-value); font-size: 16px; line-height: 1.2; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+    .ss_bms_metric strong small { margin-left: 2px; color: var(--ov-title); font-size: 11px; font-weight: 600; }
+    .ss_bms_metric_soc strong { color: var(--ov-battery); font-size: 19px; }
+    .ss_bms_metric_soc .ss_ov_bms_soc { height: 5px; margin: 5px 0 0; }
+    .ss_bms_compact_facts { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px; margin-top: 8px; padding: 8px 0; border-top: 1px solid var(--ov-line); border-bottom: 1px solid var(--ov-line); color: var(--ov-title); font-size: 12px; }
+    .ss_bms_compact_facts > span { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+    .ss_bms_compact_facts strong { color: var(--ov-value); font-variant-numeric: tabular-nums; }
+    .ss_bms_compact_facts .ss_ov_bms_balance_state { margin-left: 0; }
+    .ss_bms_compact_panels { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 12px 20px; margin-top: 10px; }
+    .ss_ov_bms_extremes { gap: 6px; padding: 8px 10px; border-radius: 8px; }
+    .ss_ov_bms_extremes strong { margin-top: 3px; font-size: 14px; }
+    .ss_ov_bms_extremes small { margin-top: 1px; }
+    .ss_ov_bms_cell_details { margin-top: 6px; }
+    .ss_ov_bms_cell_details summary { padding: 4px 0; }
+    .ss_ov_bms_temperatures { gap: 8px; padding: 0; }
+    .ss_ov_bms_temperatures > span { padding: 8px 10px; background: var(--ov-card-bg); border: 1px solid var(--ov-card-border); border-radius: 8px; }
+    .ss_ov_bms_temperatures strong { margin-top: 3px; font-size: 14px; }
+    .ss_ov_bms_temperatures > span:last-child { text-align: left; }
+}
+
+@media (max-width: 760px) {
+    .ss_overview_wrap.ss_bms_panel.ss_bms_compact {
+        .ss_bms_compact_metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .ss_bms_compact_panels { grid-template-columns: minmax(0, 1fr); }
+    }
+}

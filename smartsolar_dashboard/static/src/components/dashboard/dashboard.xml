@@ -78,12 +78,22 @@
                     </div>
 
                     <!-- Nhiệt độ -->
-                    <div class="ss_status_section_title">Nhiệt độ</div>
-                    <div class="ss_status_metrics">
-                        <div class="ss_status_metric"><span>Cao nhất</span><strong><t t-esc="fmtNumber(maxDeviceTemp, 1)"/><small>°C</small></strong></div>
-                        <div class="ss_status_metric"><span>Trung bình</span><strong><t t-esc="fmtNumber(avgDeviceTemp, 1)"/><small>°C</small></strong></div>
-                        <div class="ss_status_metric"><span>Nóng nhất</span><strong><t t-esc="hottestDeviceName"/></strong></div>
-                    </div>
+                    <details t-if="state.viewMode === '3d2'" class="ss_status_collapse ss_status_temp_collapse">
+                        <summary><i class="fa fa-chevron-right" aria-hidden="true"/> Nhiệt độ</summary>
+                        <div class="ss_status_metrics">
+                            <div class="ss_status_metric"><span>Cao nhất</span><strong><t t-esc="fmtNumber(maxDeviceTemp, 1)"/><small>°C</small></strong></div>
+                            <div class="ss_status_metric"><span>Trung bình</span><strong><t t-esc="fmtNumber(avgDeviceTemp, 1)"/><small>°C</small></strong></div>
+                            <div class="ss_status_metric"><span>Nóng nhất</span><strong><t t-esc="hottestDeviceName"/></strong></div>
+                        </div>
+                    </details>
+                    <t t-if="state.viewMode !== '3d2'">
+                        <div class="ss_status_section_title">Nhiệt độ</div>
+                        <div class="ss_status_metrics">
+                            <div class="ss_status_metric"><span>Cao nhất</span><strong><t t-esc="fmtNumber(maxDeviceTemp, 1)"/><small>°C</small></strong></div>
+                            <div class="ss_status_metric"><span>Trung bình</span><strong><t t-esc="fmtNumber(avgDeviceTemp, 1)"/><small>°C</small></strong></div>
+                            <div class="ss_status_metric"><span>Nóng nhất</span><strong><t t-esc="hottestDeviceName"/></strong></div>
+                        </div>
+                    </t>
 
                     <!-- Thông tin hệ thống -->
                     <div class="ss_status_list">
@@ -109,7 +119,7 @@
                 </div>
             </div>
             <t t-if="state.viewMode === '3d'" t-call="smartsolar.DashboardEnergySummary"/>
-            <SystemOverview t-if="hasData" showDiagram="false" batteries="state.data.bms || []" theme="state.theme"/>
+            <SystemOverview t-if="hasData" showDiagram="false" viewMode="state.viewMode" batteries="state.data.bms || []" theme="state.theme"/>
             <div class="ss_weather_panel" t-if="hasData and hasEnvironment">
                 <div class="ss_weather_header">
                     <div class="ss_weather_now">

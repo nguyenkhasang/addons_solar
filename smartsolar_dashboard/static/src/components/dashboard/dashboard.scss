@@ -203,7 +203,7 @@
     .ss_kpi_progress_bar { height: 100%; background: linear-gradient(90deg, #22C55E, #FFB800, #EF4444); }
     .ss_ops_grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); gap: 14px; align-items: start; margin-bottom: 14px; }
     .ss_ops_grid.ss_ops_3d2 {
-        grid-template-areas: "overview energy" "status status";
+        grid-template-areas: "status status" "overview energy";
         > .ss_overview_container { grid-area: overview; min-width: 0; }
         > .ss_energy_summary { grid-area: energy; align-self: stretch; margin-bottom: 0; min-width: 0; }
         > .ss_status_panel { grid-area: status; }
@@ -224,15 +224,13 @@
                 grid-template-areas:
                     "header header header"
                     "health devices info"
-                    "temp-title temp-title info"
-                    "temps temps info";
+                    "temp temp temp";
                 gap: 12px 20px;
                 align-items: start;
                 > .ss_panel_header { grid-area: header; }
                 > .ss_health_block { grid-area: health; }
                 > .ss_device_panel { grid-area: devices; }
-                > .ss_status_section_title:not(.ss_alert_title) { grid-area: temp-title; }
-                > .ss_status_metrics { grid-area: temps; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+                > .ss_status_collapse { grid-area: temp; }
                 > .ss_status_list { grid-area: info; }
                 > .ss_status_section_title.ss_alert_title { grid-area: offline-title; }
                 > .ss_offline_list { grid-area: offline; }
@@ -240,8 +238,7 @@
                     grid-template-areas:
                         "header header header"
                         "health devices info"
-                        "temp-title temp-title info"
-                        "temps temps info"
+                        "temp temp temp"
                         "offline-title offline-title offline-title"
                         "offline offline offline";
                 }
@@ -263,6 +260,15 @@
     .ss_health_row:last-child, .ss_status_item:last-child { border-bottom: none; }
     .ss_health_row strong, .ss_status_item strong { color: var(--ss-text); font-weight: 700; text-align: right; }
     strong.danger { color: var(--ss-danger) !important; }
+    .ss_status_collapse {
+        border-top: 1px solid var(--ss-border);
+        padding-top: 10px;
+        summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ss-text-faint); padding: 4px 0; }
+        summary::-webkit-details-marker { display: none; }
+        summary i { font-size: 11px; transition: transform .15s ease; }
+        &[open] summary i { transform: rotate(90deg); }
+        .ss_status_metrics { margin-top: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
     .ss_status_metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
     .ss_status_metric { min-width: 0; background: var(--ss-surface-2); border: 1px solid var(--ss-border); border-radius: var(--ss-radius-sm); padding: 10px 12px; }
     .ss_status_metric span { display: block; color: var(--ss-text-faint); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -393,7 +399,7 @@
     @media (max-width: 1180px) {
         .ss_kpi_grid { grid-template-columns: repeat(2, 1fr); }
         .ss_ops_grid { grid-template-columns: minmax(0, 1fr); }
-        .ss_ops_grid.ss_ops_3d2 { grid-template-areas: "overview" "energy" "status"; }
+        .ss_ops_grid.ss_ops_3d2 { grid-template-areas: "status" "overview" "energy"; }
         .ss_overview_container .ss_overview_wrap { width: 100%; min-width: 0; max-width: none; }
         .ss_lifetime_grid { grid-template-columns: repeat(3, minmax(140px, 1fr)); }
         .ss_weather_grid { grid-template-columns: repeat(3, 1fr); }
@@ -413,6 +419,8 @@
         .ss_overview_container { min-width: 0; }
         .ss_kpi_grid, .ss_status_metrics { grid-template-columns: 1fr; }
         .ss_status_metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+        .ss_status_collapse summary { min-height: 44px; }
+        .ss_status_collapse .ss_status_metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .ss_status_metric span { white-space: normal; line-height: 1.4; }
         .ss_status_metric strong { font-size: 17px; }
         .ss_health_block { grid-template-columns: 1fr; justify-items: center; }
