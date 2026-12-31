@@ -16,7 +16,6 @@ export class SystemOverview extends Component {
         showDiagram: { type: Boolean, optional: true },
         viewMode: { type: String, optional: true },
         showBms: { type: Boolean, optional: true },
-        compact: { type: Boolean, optional: true },
         chargerLive: { type: Boolean, optional: true },
         inverterLive: { type: Boolean, optional: true },
         onUpdate: { type: Function, optional: true },
@@ -199,10 +198,6 @@ export class SystemOverview extends Component {
             ? "Ước tính từ PV trừ đầu ra inverter; chưa trừ tổn hao bộ sạc và inverter."
             : "Ước tính từ điện áp × dòng MPPT do thiết bị gửi, trừ AC OUT. Chưa đối chiếu BMS hoặc xác minh độ chính xác dòng MPPT; chưa tính tổn hao inverter.";
     }
-    get is3dView() {
-        return this.props.viewMode === "3d" || this.props.viewMode === "3d2";
-    }
-
     get sceneConfig() {
         if (this.props.viewMode === "3d2") {
             return {
@@ -261,35 +256,8 @@ export class SystemOverview extends Component {
         if (v == null) return "—";
         return (v || 0).toFixed(1);
     }
-    fmtA(v) {
-        if (v == null) return "—";
-        return (v || 0).toFixed(1);
-    }
     isPowerActive(v) {
         return Math.abs(v || 0) >= SystemOverview.FLOW_THRESHOLD_W;
-    }
-    flowStyle(power) {
-        const watts = Math.abs(power || 0);
-        const ratio = Math.min(watts / 3000, 1);
-        const duration = 1.55 - ratio * 0.9;
-        const opacity = 0.35 + ratio * 0.65;
-        const glow = 6 + ratio * 18;
-        const particleSize = (4 + ratio * 3) * 2;
-        const particleGap = 14 - ratio * 4;
-        const particleGap2 = particleGap * 2;
-        return [
-            `--ov-flow-duration: ${duration.toFixed(2)}s`,
-            `--ov-flow-delay: -${(duration / 2).toFixed(2)}s`,
-            `--ov-flow-opacity: ${opacity.toFixed(2)}`,
-            `--ov-flow-glow: ${glow.toFixed(0)}px`,
-            `--ov-particle-size: ${particleSize.toFixed(1)}px`,
-            `--ov-particle-gap: ${particleGap.toFixed(1)}px`,
-            `--ov-particle-gap-neg: -${particleGap.toFixed(1)}px`,
-            `--ov-particle-gap-2: ${particleGap2.toFixed(1)}px`,
-            `--ov-particle-gap-2-neg: -${particleGap2.toFixed(1)}px`,
-            `--ov-particle-tail-1: ${(particleSize * -0.22).toFixed(1)}px`,
-            `--ov-particle-tail-2: ${(particleSize * -0.38).toFixed(1)}px`,
-        ].join("; ");
     }
 
     get diagram() {
@@ -312,12 +280,7 @@ export class SystemOverview extends Component {
         };
     }
 
-    get solarActive() { return this.isPowerActive(this.diagram.solar_w); }
-    get gridActive() { return this.isPowerActive(this.diagram.grid_w); }
-    get batActive() { return this.isPowerActive(this.diagram.bat_w); }
-    get homeActive() { return this.isPowerActive(this.diagram.home_w); }
     get gridReverse() { return (this.diagram.grid_w || 0) < 0; }
-    get batReverse() { return (this.diagram.bat_flow_w || 0) < 0; }
     sceneFlowSpeed(power, reverse) {
         const watts = Math.min(Math.abs(power), 3000);
         // A logarithmic scale keeps low-power flows visible without speeding up high-power flows too far.
@@ -365,19 +328,5 @@ export class SystemOverview extends Component {
                     : "Công suất theo số đo của JK BMS.",
             },
         ];
-    }
-    get inverterSource() {
-        const diagram = this.diagram;
-        const flows = [
-            { source: "solar", watts: Math.abs(diagram.solar_w || 0) },
-            { source: "grid", watts: Math.abs(diagram.grid_w || 0) },
-            { source: "battery", watts: Math.max(0, -(diagram.bat_flow_w || 0)) },
-        ].filter((flow) => flow.watts >= SystemOverview.FLOW_THRESHOLD_W);
-        if (!flows.length) return "";
-        flows.sort((a, b) => b.watts - a.watts);
-        return flows[0].source;
-    }
-    get inverterActive() {
-        return this.solarActive || this.gridActive || this.batActive || this.homeActive;
     }
 }

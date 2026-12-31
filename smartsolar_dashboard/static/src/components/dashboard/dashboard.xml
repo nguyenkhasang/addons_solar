@@ -12,7 +12,6 @@
                 </div>
                 <div class="ss_topbar_right">
                     <div class="ss_view_switch" role="group" aria-label="Chế độ hiển thị Dashboard">
-                        <button type="button" data-view-mode="2d" t-att-aria-pressed="state.viewMode === '2d' ? 'true' : 'false'" t-on-click="() => this.setViewMode('2d')">2D</button>
                         <button type="button" data-view-mode="3d" t-att-aria-pressed="state.viewMode === '3d' ? 'true' : 'false'" t-on-click="() => this.setViewMode('3d')">3D</button>
                         <button type="button" data-view-mode="3d2" t-att-aria-pressed="state.viewMode === '3d2' ? 'true' : 'false'" t-on-click="() => this.setViewMode('3d2')">3D mới</button>
                     </div>
@@ -28,16 +27,9 @@
                 </div>
             </div>
             <div class="ss_loading_bar" t-if="state.loading || state.chartsLoading"/>
-            <section class="ss_instant_grid" t-if="hasData and !is3dView" aria-label="Công suất và mức pin hiện tại">
-                <div class="ss_instant_card pv"><span>Công suất PV</span><strong><t t-esc="fmtNumber(realtimePvW, 0)"/><small>W</small></strong></div>
-                <div class="ss_instant_card inverter"><span>Inverter cấp tải</span><strong><t t-esc="fmtNumber(realtimeGridOutW, 0)"/><small>W</small></strong></div>
-                <div class="ss_instant_card grid_import"><span>Lấy lưới</span><strong><t t-esc="fmtNumber(realtimeGridInW, 0)"/><small>W</small></strong></div>
-                <SystemOverview showDiagram="false" compact="true" batteries="state.data.bms || []" theme="state.theme"/>
-            </section>
-            <t t-if="!is3dView" t-call="smartsolar.DashboardEnergySummary"/>
-            <div class="ss_ops_grid" t-if="hasData" t-att-class="{ ss_ops_3d: is3dView }">
-                <div class="ss_overview_container"><SystemOverview kpi="state.data.kpi" showBms="false" viewMode="state.viewMode" chargerLive="!!liveCharger" inverterLive="!!liveInverter" devices="state.data.devices" batteries="(state.data.bms || []).filter(battery => !state.systemId || battery.system_id === state.systemId)" theme="state.theme" onUpdate.bind="_onOverviewUpdate"/></div>
-                <t t-if="is3dView" t-call="smartsolar.DashboardEnergySummary"/>
+            <div class="ss_ops_grid ss_ops_3d" t-if="hasData">
+                <div class="ss_overview_container"><SystemOverview kpi="state.data.kpi" showBms="false" viewMode="state.viewMode" chargerLive="!!liveCharger" inverterLive="!!inverterLive" devices="state.data.devices" batteries="(state.data.bms || []).filter(battery => !state.systemId || battery.system_id === state.systemId)" theme="state.theme" onUpdate.bind="_onOverviewUpdate"/></div>
+                <t t-call="smartsolar.DashboardEnergySummary"/>
                 <div class="ss_status_panel">
                     <div class="ss_panel_header"><div><div class="ss_panel_title"><i class="fa fa-heartbeat"/> Trạng thái vận hành</div><div class="ss_panel_sub">Thiết bị và công suất hiện tại</div></div><span t-att-class="'ss_live_badge ' + connectionState"><span class="ss_live_dot"/><t t-esc="connectionLabel"/></span></div>
 

@@ -36,60 +36,9 @@
         --ov-inv-border: #e2e8f0;
         --ov-inv-label: #52627a;
     }
-    .ss_overview_title { font-size: 13px; font-weight: 700; letter-spacing: .12em; color: var(--ov-title); margin-bottom: 20px; }
-    .ss_overview_diagram { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 560px; }
-    .ss_ov_node { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-    .ss_ov_icon_wrap { width: 64px; height: 64px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 26px; border: 3px solid transparent; transition: border-color .3s ease, box-shadow .3s ease, transform .3s ease; }
-    .ss_ov_icon_wrap.solar { background: rgba(255,184,0,.12); color: var(--ov-solar); border-color: var(--ov-solar); --ov-node-glow: rgba(255,184,0,.55); }
-    .ss_ov_icon_wrap.grid { background: rgba(239,68,68,.12); color: var(--ov-grid); border-color: var(--ov-grid); --ov-node-glow: rgba(239,68,68,.5); }
-    .ss_ov_icon_wrap.home { background: rgba(139,92,246,.12); color: var(--ov-home); border-color: var(--ov-home); --ov-node-glow: rgba(139,92,246,.5); }
-    .ss_ov_icon_wrap.battery { background: rgba(34,197,94,.10); color: var(--ov-battery); border-color: var(--ov-dot-border); --ov-node-glow: rgba(34,197,94,.5); }
-    .ss_ov_icon_wrap.battery.active { border-color: var(--ov-battery); }
-    .ss_ov_label { font-size: 12px; font-weight: 700; letter-spacing: .1em; color: var(--ov-label); }
-    .ss_ov_value_box, .ss_ov_sub_box { background: var(--ov-card-bg); border: 1px solid var(--ov-card-border); border-radius: 8px; display: flex; align-items: center; justify-content: center; }
-    .ss_ov_value_box { padding: 4px 14px; min-width: 80px; align-items: baseline; gap: 4px; }
-    .ss_ov_sub_box { padding: 3px 12px; gap: 8px; font-size: 12px; color: var(--ov-title); font-weight: 600; }
-    .ss_ov_big { font-size: 20px; font-weight: 700; color: var(--ov-value); }
-    .ss_ov_big.cyan { color: #1E88E5; }
-    .ss_ov_big.purple { color: var(--ov-home); }
-    .ss_ov_unit { font-size: 12px; color: var(--ov-label); font-weight: 500; }
-    .ss_ov_divider { color: var(--ov-dot-border); }
-    .ss_ov_line { width: 22px; height: 50px; background: linear-gradient(to right, transparent 0, transparent 10px, var(--ov-line) 10px, var(--ov-line) 12px, transparent 12px, transparent 100%); margin: 0 auto; position: relative; overflow: hidden; border-radius: 999px; }
-    .ss_ov_center_row { display: flex; align-items: center; justify-content: center; width: 100%; }
-    .ss_ov_hline { flex: 1; height: 22px; background: linear-gradient(to bottom, transparent 0, transparent 10px, var(--ov-line) 10px, var(--ov-line) 12px, transparent 12px, transparent 100%); position: relative; max-width: 50px; overflow: hidden; border-radius: 999px; }
-    .ss_ov_line.active::before, .ss_ov_line.active::after, .ss_ov_hline.active::before, .ss_ov_hline.active::after { content: ""; position: absolute; width: var(--ov-particle-size, 8px); height: var(--ov-particle-size, 8px); border-radius: 50%; background: var(--ov-flow, var(--ov-grid)); opacity: var(--ov-flow-opacity, .85); filter: drop-shadow(0 0 var(--ov-flow-glow, 10px) var(--ov-flow, var(--ov-grid))); }
-    .ss_ov_line.active::before, .ss_ov_line.active::after { top: 2px; left: 50%; transform: translateX(-50%); box-shadow: 0 var(--ov-particle-gap-neg, -11px) 0 var(--ov-particle-tail-1, -2px) var(--ov-flow, var(--ov-grid)), 0 var(--ov-particle-gap-2-neg, -22px) 0 var(--ov-particle-tail-2, -3px) var(--ov-flow, var(--ov-grid)); animation: ss_ov_flow_vertical var(--ov-flow-duration, 1.25s) linear infinite; }
-    .ss_ov_hline.active::before, .ss_ov_hline.active::after { top: 50%; left: 8px; transform: translateY(-50%); box-shadow: var(--ov-particle-gap-neg, -11px) 0 0 var(--ov-particle-tail-1, -2px) var(--ov-flow, var(--ov-grid)), var(--ov-particle-gap-2-neg, -22px) 0 0 var(--ov-particle-tail-2, -3px) var(--ov-flow, var(--ov-grid)); animation: ss_ov_flow_horizontal var(--ov-flow-duration, 1.2s) linear infinite; }
-    .ss_ov_line.active::after, .ss_ov_hline.active::after { animation-delay: var(--ov-flow-delay, -.6s); }
-    .ss_ov_line.active.reverse::before, .ss_ov_line.active.reverse::after { top: auto; bottom: 2px; animation-name: ss_ov_flow_vertical_reverse; }
-    .ss_ov_hline.active.reverse::before, .ss_ov_hline.active.reverse::after { left: auto; right: 8px; animation-name: ss_ov_flow_horizontal_reverse; }
-    .ss_ov_line_top { --ov-flow: var(--ov-solar); }
-    .ss_ov_line_bottom { --ov-flow: var(--ov-battery); }
-    .ss_ov_hline.left { --ov-flow: var(--ov-grid); }
-    .ss_ov_hline.right { --ov-flow: var(--ov-home); }
-    .ss_ov_inverter { width: 80px; height: 120px; border-radius: 15%; background: var(--ov-inv-bg); border: 3px solid var(--ov-inv-border); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; flex-shrink: 0; --ov-inverter-flow: #1E88E5; }
-    .ss_ov_inverter.active { border-color: var(--ov-inverter-flow); box-shadow: 0 0 16px var(--ov-inverter-flow); animation: ss_ov_inverter_breathe 2.2s ease-in-out infinite; }
-    .ss_ov_inverter.solar_source { --ov-inverter-flow: var(--ov-solar); }
-    .ss_ov_inverter.grid_source { --ov-inverter-flow: var(--ov-grid); }
-    .ss_ov_inverter.battery_source { --ov-inverter-flow: var(--ov-battery); }
-    .ss_ov_inverter_icon, .ss_ov_inverter_label { color: var(--ov-inv-label); }
-    .ss_ov_inverter.active .ss_ov_inverter_icon, .ss_ov_inverter.active .ss_ov_inverter_label { color: var(--ov-inverter-flow); }
-    .ss_ov_inverter_icon { font-size: 20px; }
-    .ss_ov_inverter_label { font-size: 12px; font-weight: 700; letter-spacing: .08em; }
-    .ss_ov_inverter_value { font-size: 12px; font-weight: 700; color: #1E88E5; }
-    .ss_ov_solar, .ss_ov_battery { min-width: 160px; }
-    .ss_ov_grid, .ss_ov_home { min-width: 100px; flex-shrink: 0; }
-    .ss_ov_node.active .ss_ov_icon_wrap { animation: ss_ov_node_pulse 2s ease-in-out infinite; }
-    @keyframes ss_ov_node_pulse { 0%, 100% { transform: scale(1); box-shadow: 0 0 14px var(--ov-node-glow, rgba(6,182,212,.22)); } 50% { transform: scale(1.018); box-shadow: 0 0 22px var(--ov-node-glow, rgba(6,182,212,.42)); } }
-    @keyframes ss_ov_flow_vertical { from { transform: translate(-50%, 0); } to { transform: translate(-50%, 50px); } }
-    @keyframes ss_ov_flow_vertical_reverse { from { transform: translate(-50%, 0); } to { transform: translate(-50%, -50px); } }
-    @keyframes ss_ov_flow_horizontal { from { transform: translate(0, -50%); } to { transform: translate(50px, -50%); } }
-    @keyframes ss_ov_flow_horizontal_reverse { from { transform: translate(0, -50%); } to { transform: translate(-50px, -50%); } }
-    @keyframes ss_ov_inverter_breathe { 0%, 100% { transform: scale(1); box-shadow: 0 0 14px var(--ov-inverter-flow); } 50% { transform: scale(1.012); box-shadow: 0 0 22px var(--ov-inverter-flow); } }
 }
 
 .ss_overview_wrap {
-    .ss_ov_estimate { font-size: 12px; color: var(--ov-title); margin-top: 4px; }
     .ss_ov_balance_note { font-size: 12px; color: var(--ov-title); text-align: center; margin-top: 12px; line-height: 1.5; }
 }
 
@@ -140,12 +89,6 @@
     .ss_overview_wrap {
         min-width: 0;
         padding: 16px 12px;
-        .ss_overview_title { margin-bottom: 16px; }
-        .ss_ov_grid, .ss_ov_home { min-width: 70px; }
-        .ss_ov_icon_wrap { width: 52px; height: 52px; font-size: 22px; }
-        .ss_ov_inverter { width: 66px; height: 100px; }
-        .ss_ov_value_box { min-width: 64px; padding: 4px 8px; }
-        .ss_ov_big { font-size: 18px; }
         .ss_ov_bms_header strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
         .ss_ov_bms_header { gap: 8px; }
         .ss_ov_bms_cells > div { padding: 5px 2px; font-size: 12px; }
@@ -154,7 +97,6 @@
     }
 }
 
-.ss_overview_wrap .ss_ov_grid .ss_ov_big { color: var(--ov-grid); }
 .ss_overview_wrap.ss_bms_panel {
     display: block;
     min-width: 0;
@@ -179,8 +121,8 @@
         --ov-discharge: #c2410c;
         .ss_ov_bms_status.online { color: var(--ov-charge); }
     }
-    .ss_ov_bms_flow_state.charging, .ss_bms_quick .charging { color: var(--ov-charge); }
-    .ss_ov_bms_flow_state.discharging, .ss_bms_quick .discharging { color: var(--ov-discharge); }
+    .ss_ov_bms_flow_state.charging { color: var(--ov-charge); }
+    .ss_ov_bms_flow_state.discharging { color: var(--ov-discharge); }
     .ss_ov_bms_cell_panel { min-width: 0; }
     .ss_ov_bms_extremes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 12px; border: 1px solid var(--ov-line); border-radius: 8px; }
     .ss_ov_bms_extremes > span { color: var(--ov-title); font-size: 12px; }
@@ -189,17 +131,4 @@
     .ss_ov_bms_cell_details { margin-top: 12px; }
     .ss_ov_bms_cell_details summary { cursor: pointer; font-size: 12px; color: var(--ov-title); width: fit-content; padding: 6px 0; }
     .ss_ov_bms_cell_details[open] summary { margin-bottom: 6px; }
-    &.ss_bms_compact {
-        padding: 12px 14px;
-        border-top: 3px solid var(--ov-battery);
-        margin-bottom: 0;
-        .ss_bms_quick_battery + .ss_bms_quick_battery { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--ov-line); }
-        .ss_bms_quick_label { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; font-size: 12px; color: var(--ov-title); }
-        .ss_bms_quick_label > span:first-child { overflow-wrap: anywhere; }
-        .ss_bms_quick_values { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-top: 6px; }
-        .ss_bms_quick_values strong { font-size: 28px; font-variant-numeric: tabular-nums; }
-        .ss_bms_quick_values strong small { margin-left: 4px; font-size: 13px; color: var(--ov-title); }
-        .ss_bms_quick_values > span, .ss_bms_quick_age { font-size: 12px; }
-        .ss_bms_quick_age { display: block; color: var(--ov-title); margin-top: 4px; }
-    }
 }

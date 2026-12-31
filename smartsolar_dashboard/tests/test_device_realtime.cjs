@@ -139,7 +139,6 @@ test('rows sit below device health and above temperature with click preserved',(
     const xml=fs.readFileSync(root+'/static/src/components/dashboard/dashboard.xml','utf8');
     assert(xml.indexOf('ss_health_block') < xml.indexOf('ss_device_panel'));
     assert(!xml.includes('fmtNumber(realtimeChargeW, 0)'));
-    assert(xml.includes('ss_instant_grid'));
     assert(xml.indexOf('ss_device_panel') < xml.indexOf('<!-- Nhiệt độ -->'));
     assert.equal((xml.match(/class="ss_device_panel"/g)||[]).length,1);
     assert(xml.includes('this.onDeviceClick(dev.id)'));assert(xml.includes('deviceSyncLabel(dev.last_sync)'));

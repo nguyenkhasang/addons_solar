@@ -14,7 +14,7 @@ const b={id:1,name:'Pin test',timestamp:new Date().toISOString(),stale_seconds:1
  cell_min_voltage:3.272,cell_max_voltage:3.276,cell_delta_voltage:.004,cell_delta_warning:.03,
  battery_temperature_1:34.7,battery_temperature_2:34.3,mos_temperature:34.2};
 (async()=>{
- const app=new w.owl.App(w.SystemOverview,{props:{batteries:[b],theme:'light'},templates:fs.readFileSync(root+'/smartsolar_dashboard/static/src/components/system_overview/system_overview.xml','utf8')});
+ const app=new w.owl.App(w.SystemOverview,{props:{batteries:[b],theme:'light',showDiagram:false},templates:fs.readFileSync(root+'/smartsolar_dashboard/static/src/components/system_overview/system_overview.xml','utf8')});
  const card=await app.mount(w.document.getElementById('root'));
  assert.equal(w.document.querySelectorAll('.ss_ov_bms_cells > div').length,16);
  assert.equal(w.document.querySelector('.ss_ov_bms_cell_details').open,false);

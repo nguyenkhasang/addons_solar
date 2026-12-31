@@ -20,20 +20,19 @@ check('screenshot: MPPT output supplies inverter and battery separately', () => 
     assert(Math.abs(c.state.bat_a - 9.860109894) < 1e-8);
     assert.equal(c.state.home_w, 189);
     assert.equal(c.fmtW(c.state.bat_w), '540');
-    assert.equal(c.fmtA(c.state.bat_a), '9.9');
     assert(Math.abs(c.state.solar_w + c.state.grid_w - c.state.home_w - c.state.bat_flow_w - c.controllerDifferenceW) < 1e-8);
 });
 check('night: zero MPPT output still permits battery discharge', () => {
     const c = overview(); inverter(c, 400, 20); charger(c, {charge_power: 0, bat_voltage: 50, bat_current: 0});
-    assert.equal(c.state.bat_flow_w, -400); assert.equal(c.state.bat_a, -8); assert(c.batReverse); assert.equal(c.inverterSource, 'battery');
+    assert.equal(c.state.bat_flow_w, -400); assert.equal(c.state.bat_a, -8); assert(c.state.bat_flow_w < 0);
 });
-check('charging battery is not classified as an inverter source', () => {
+check('charging battery keeps positive net battery flow', () => {
     const c = overview(); inverter(c, 0, 0); charger(c, {charge_power: 100, bat_voltage: 50, bat_current: 4});
-    assert.equal(c.inverterSource, 'solar'); assert(!c.batReverse);
+    assert.equal(c.state.bat_flow_w, 200);
 });
 check('inverter load change recomputes net battery flow', () => {
-    const c = overview(); charger(c); inverter(c, 800); assert(c.batReverse);
-    inverter(c, 200); assert(!c.batReverse); assert(Math.abs(c.state.bat_flow_w - 524.13682) < 1e-8);
+    const c = overview(); charger(c); inverter(c, 800); assert(c.state.bat_flow_w < 0);
+    inverter(c, 200); assert(c.state.bat_flow_w > 0); assert(Math.abs(c.state.bat_flow_w - 524.13682) < 1e-8);
 });
 check('missing inverter data is unknown instead of full charger output', () => {
     const c = overview(); charger(c); assert.equal(c.state.bat_flow_w, null); assert.equal(c.fmtW(c.state.bat_w), '—');
@@ -49,7 +48,7 @@ check('invalid current cannot propagate NaN', () => {
     const c = overview(); inverter(c); charger(c, {bat_current: 'not-a-number'}); assert(Number.isFinite(c.state.bat_flow_w));
 });
 check('unknown battery voltage does not invent net current', () => {
-    const c = overview(); inverter(c); charger(c, {bat_voltage: 0}); assert.equal(c.state.bat_a, null); assert.equal(c.fmtA(c.state.bat_a), '—');
+    const c = overview(); inverter(c); charger(c, {bat_voltage: 0}); assert.equal(c.state.bat_a, null);
 });
 check('initial KPI is inverter output, not grid import', () => {
     const c = overview(); c.props.kpi = {current_power_kw: 0.184}; c._syncFromProps();

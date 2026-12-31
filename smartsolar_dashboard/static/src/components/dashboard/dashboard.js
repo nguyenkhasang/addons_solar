@@ -92,7 +92,7 @@ export class SmartSolarDashboard extends Component {
             systemId: null,
             theme: localStorage.getItem("smartsolar_theme") || "light",
             viewMode: ["3d", "3d2"].includes(localStorage.getItem("smartsolar_view_mode"))
-                ? localStorage.getItem("smartsolar_view_mode") : "2d",
+                ? localStorage.getItem("smartsolar_view_mode") : "3d",
             data: null,
             lastRefresh: null,
             lastLiveAt: null,
@@ -387,12 +387,9 @@ export class SmartSolarDashboard extends Component {
     // Theme
     // ------------------------------------------------------------------
     setViewMode(mode) {
+        if (!["3d", "3d2"].includes(mode)) return;
         this.state.viewMode = mode;
         localStorage.setItem("smartsolar_view_mode", mode);
-    }
-
-    get is3dView() {
-        return this.state.viewMode === "3d" || this.state.viewMode === "3d2";
     }
 
     toggleTheme() {

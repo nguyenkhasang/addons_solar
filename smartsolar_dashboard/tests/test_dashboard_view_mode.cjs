@@ -8,7 +8,7 @@ const root = path.resolve(__dirname, '../..');
 const components = path.join(root, 'smartsolar_dashboard/static/src/components');
 const odoo = process.env.ODOO_PROJECT_DIR || path.join(root, '../odoo-19.0');
 
-test('the 2D/3D switch keeps live readings and suppresses stale flows', async () => {
+test('the 3D view switch keeps live readings and suppresses stale flows', async () => {
     const dom = new JSDOM('<main></main>', {
         runScripts: 'outside-only',
         pretendToBeVisual: true,
@@ -61,7 +61,7 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
             static components = { SystemOverview: win.SystemOverview };
             setup() {
                 this.state = win.owl.useState({
-                    viewMode: '2d',
+                    viewMode: '3d',
                     inverterLive: true,
                     chargerLive: true,
                     theme: 'dark',
@@ -96,16 +96,14 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
         const tick = () => new Promise(resolve => renderFrame(() => renderFrame(resolve)));
         const card = fixture._overviewComponent;
 
-        assert(query('.ss_overview_diagram'));
-        assert(!query('.ss_3d_scene img'));
+        assert(!query('.ss_view_switch button[data-view-mode="2d"]'));
+        assert.equal(query('.ss_view_switch button[data-view-mode="3d"]').getAttribute('aria-pressed'), 'true');
+        assert(query('.ss_3d_scene img'));
+        assert(!query('.ss_overview_diagram'));
         card.updateFromRealtime({ device_type: 'charge_power', pv_input_power: 600, pv_voltage: 76.4, bat_voltage: 50, bat_current: 10 });
         card.updateFromRealtime({ device_type: 'grid_tie_inverter', output_power: 200, limiter_power: 13, ac_voltage: 228.6 });
-        query('.ss_view_switch button[data-view-mode="3d"]').click();
         await tick();
-        assert.equal(query('.ss_view_switch button[data-view-mode="3d"]').getAttribute('aria-pressed'), 'true');
-        assert.equal(win.localStorage.getItem('smartsolar_view_mode'), '3d');
         assert.equal(fixture._overviewComponent, card);
-        assert(!query('.ss_overview_diagram'));
         assert.equal(query('.ss_3d_scene svg').namespaceURI, 'http://www.w3.org/2000/svg');
         assert.equal(win.document.querySelectorAll('.ss_3d_scene .ss_3d_metrics dt').length, 5);
         assert.equal(query('.ss_3d_metrics .ss_3d_solar .ss_3d_voltage').textContent.trim(), '76.4 V');
@@ -223,13 +221,6 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
         fixture.state.batteries[1].timestamp = new Date(Date.now() - 15000).toISOString();
         await tick();
         assert.equal(query('.ss_3d_metrics .ss_3d_battery dd').textContent.trim(), '— W');
-        query('.ss_view_switch button[data-view-mode="2d"]').click();
-        await tick();
-        assert(query('.ss_overview_diagram'));
-        assert(!query('.ss_3d_scene img'));
-        assert.equal(sceneFrames.size, 0);
-        assert.equal(win.localStorage.getItem('smartsolar_view_mode'), '2d');
-
         query('.ss_view_switch button[data-view-mode="3d2"]').click();
         await tick();
         assert.equal(query('.ss_view_switch button[data-view-mode="3d2"]').getAttribute('aria-pressed'), 'true');
@@ -240,6 +231,13 @@ test('the 2D/3D switch keeps live readings and suppresses stale flows', async ()
         assert.equal(query('.ss_3d_scene img').getAttribute('width'), '1344');
         assert.equal(query('.ss_3d_scene img').getAttribute('height'), '756');
         assert.equal(win.document.querySelectorAll('.ss_3d_scene .ss_3d_metrics dt').length, 5);
+
+        query('.ss_view_switch button[data-view-mode="3d"]').click();
+        await tick();
+        assert.equal(query('.ss_view_switch button[data-view-mode="3d"]').getAttribute('aria-pressed'), 'true');
+        assert.equal(win.localStorage.getItem('smartsolar_view_mode'), '3d');
+        assert.equal(query('.ss_3d_scene svg').getAttribute('viewBox'), '0 0 1200 800');
+        assert.match(query('.ss_3d_scene img').getAttribute('src'), /solar_house_light\.webp$/);
     } finally {
         app?.destroy();
         win.close();
