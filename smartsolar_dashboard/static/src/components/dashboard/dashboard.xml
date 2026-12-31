@@ -37,6 +37,7 @@
             <t t-if="!is3dView" t-call="smartsolar.DashboardEnergySummary"/>
             <div class="ss_ops_grid" t-if="hasData" t-att-class="{ ss_ops_3d: is3dView }">
                 <div class="ss_overview_container"><SystemOverview kpi="state.data.kpi" showBms="false" viewMode="state.viewMode" chargerLive="!!liveCharger" inverterLive="!!liveInverter" devices="state.data.devices" batteries="(state.data.bms || []).filter(battery => !state.systemId || battery.system_id === state.systemId)" theme="state.theme" onUpdate.bind="_onOverviewUpdate"/></div>
+                <t t-if="is3dView" t-call="smartsolar.DashboardEnergySummary"/>
                 <div class="ss_status_panel">
                     <div class="ss_panel_header"><div><div class="ss_panel_title"><i class="fa fa-heartbeat"/> Trạng thái vận hành</div><div class="ss_panel_sub">Thiết bị và công suất hiện tại</div></div><span t-att-class="'ss_live_badge ' + connectionState"><span class="ss_live_dot"/><t t-esc="connectionLabel"/></span></div>
 
@@ -97,8 +98,6 @@
                         <div class="ss_status_item"><span>Hệ thống đang xem</span><strong><t t-esc="selectedSystemName"/></strong></div>
                         <div class="ss_status_item"><span>Đỉnh công suất tiêu thụ hôm nay</span><strong title="Ước tính từ công suất đầu ra inverter + công suất lấy lưới; các mẫu đo cách nhau tối đa 10 giây."><t t-esc="loadPeakPowerLabel"/></strong></div>
                         <div class="ss_status_item"><span>Đỉnh công suất PV hôm nay</span><strong title="Tổng điện áp PV × dòng PV của các MPPT; các mẫu đo cách nhau tối đa 10 giây."><t t-esc="pvPeakPowerLabel"/></strong></div>
-                        <div class="ss_status_item"><span>Ngưỡng nhiệt</span><strong><t t-esc="fmtNumber(state.data.kpi.temperature_alert, 0)"/>°C</strong></div>
-                        <div class="ss_status_item"><span>Chu kỳ cập nhật</span><strong><t t-esc="state.data.kpi.refresh_interval || 60"/>s</strong></div>
                     </div>
                     <!-- Thiết bị mất kết nối với thời gian -->
                     <div t-if="state.data.devices.filter(d => d.status === 'offline').length" class="ss_status_section_title ss_alert_title">Mất kết nối</div>
@@ -117,7 +116,6 @@
 
                 </div>
             </div>
-            <t t-if="is3dView" t-call="smartsolar.DashboardEnergySummary"/>
             <SystemOverview t-if="hasData" showDiagram="false" batteries="state.data.bms || []" theme="state.theme"/>
             <div class="ss_weather_panel" t-if="hasData and hasEnvironment">
                 <div class="ss_weather_header">
