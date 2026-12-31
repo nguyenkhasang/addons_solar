@@ -201,16 +201,15 @@
     .ss_kpi_sub { font-size: 12px; color: var(--ss-text-faint); margin-top: 6px; }
     .ss_kpi_progress { height: 6px; width: 100%; background: var(--ss-border); border-radius: 999px; overflow: hidden; margin-top: 8px; }
     .ss_kpi_progress_bar { height: 100%; background: linear-gradient(90deg, #22C55E, #FFB800, #EF4444); }
-    .ss_ops_grid { display: grid; grid-template-columns: minmax(420px, 520px) minmax(320px, 1fr); gap: 14px; align-items: start; margin-bottom: 14px; }
-    .ss_ops_grid.ss_ops_3d {
-        grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr);
+    .ss_ops_grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); gap: 14px; align-items: start; margin-bottom: 14px; }
+    .ss_ops_grid.ss_ops_3d2 {
         grid-template-areas: "overview energy" "status status";
         > .ss_overview_container { grid-area: overview; min-width: 0; }
         > .ss_energy_summary { grid-area: energy; align-self: stretch; margin-bottom: 0; min-width: 0; }
         > .ss_status_panel { grid-area: status; }
     }
     @media (min-width: 1181px) {
-        .ss_ops_grid.ss_ops_3d {
+        .ss_ops_grid.ss_ops_3d2 {
             > .ss_energy_summary {
                 padding: 14px;
                 .ss_energy_heading { margin-bottom: 12px; }
@@ -393,8 +392,8 @@
 
     @media (max-width: 1180px) {
         .ss_kpi_grid { grid-template-columns: repeat(2, 1fr); }
-        .ss_ops_grid, .ss_ops_grid.ss_ops_3d { grid-template-columns: minmax(0, 1fr); }
-        .ss_ops_grid.ss_ops_3d { grid-template-areas: "overview" "energy" "status"; }
+        .ss_ops_grid { grid-template-columns: minmax(0, 1fr); }
+        .ss_ops_grid.ss_ops_3d2 { grid-template-areas: "overview" "energy" "status"; }
         .ss_overview_container .ss_overview_wrap { width: 100%; min-width: 0; max-width: none; }
         .ss_lifetime_grid { grid-template-columns: repeat(3, minmax(140px, 1fr)); }
         .ss_weather_grid { grid-template-columns: repeat(3, 1fr); }

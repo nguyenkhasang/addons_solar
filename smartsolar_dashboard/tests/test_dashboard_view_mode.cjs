@@ -8,6 +8,31 @@ const root = path.resolve(__dirname, '../..');
 const components = path.join(root, 'smartsolar_dashboard/static/src/components');
 const odoo = process.env.ODOO_PROJECT_DIR || path.join(root, '../odoo-19.0');
 
+test('3D layouts place energy and status independently', () => {
+    const dom = new JSDOM('');
+    try {
+        const xml = new dom.window.DOMParser().parseFromString(
+            fs.readFileSync(path.join(components, 'dashboard/dashboard.xml'), 'utf8'), 'text/xml'
+        );
+        const grid = xml.querySelector('.ss_ops_grid');
+        const children = [...grid.children];
+        const status = children.find(child => child.classList.contains('ss_status_panel'));
+        const energyInside = children.find(child => child.getAttribute('t-call') === 'smartsolar.DashboardEnergySummary');
+        const energyBelow = grid.nextElementSibling;
+        assert.equal(grid.getAttribute('t-att-class'), "{ ss_ops_3d2: state.viewMode === '3d2' }");
+        assert.equal(energyInside.getAttribute('t-if'), "state.viewMode === '3d2'");
+        assert(children.indexOf(energyInside) < children.indexOf(status));
+        assert.equal(energyBelow.getAttribute('t-call'), 'smartsolar.DashboardEnergySummary');
+        assert.equal(energyBelow.getAttribute('t-if'), "state.viewMode === '3d'");
+        const scss = fs.readFileSync(path.join(components, 'dashboard/dashboard.scss'), 'utf8');
+        assert(scss.includes('.ss_ops_grid.ss_ops_3d2 {'));
+        assert(scss.includes('grid-template-areas: "overview energy" "status status"'));
+        assert(!scss.includes('.ss_ops_grid.ss_ops_3d {'));
+    } finally {
+        dom.window.close();
+    }
+});
+
 test('the 3D view switch keeps live readings and suppresses stale flows', async () => {
     const dom = new JSDOM('<main></main>', {
         runScripts: 'outside-only',
