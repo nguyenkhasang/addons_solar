@@ -15,6 +15,9 @@ test('3D layouts place energy and status independently', () => {
             fs.readFileSync(path.join(components, 'dashboard/dashboard.xml'), 'utf8'), 'text/xml'
         );
         const grid = xml.querySelector('.ss_ops_grid');
+        const scene = grid.querySelector('.ss_overview_container SystemOverview');
+        assert.equal(scene.getAttribute('chargerLive'), '!!liveCharger');
+        assert.equal(scene.getAttribute('inverterLive'), '!!liveInverter');
         const children = [...grid.children];
         const status = children.find(child => child.classList.contains('ss_status_panel'));
         const energyInside = children.find(child => child.getAttribute('t-call') === 'smartsolar.DashboardEnergySummary');
