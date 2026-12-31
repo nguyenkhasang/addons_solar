@@ -21,12 +21,12 @@ test('3D layouts place energy and status independently', () => {
         const children = [...grid.children];
         const status = children.find(child => child.classList.contains('ss_status_panel'));
         const energyInside = children.find(child => child.getAttribute('t-call') === 'smartsolar.DashboardEnergySummary');
-        const energyBelow = grid.nextElementSibling;
+        const energyBefore = grid.previousElementSibling;
         assert.equal(grid.getAttribute('t-att-class'), "{ ss_ops_3d2: state.viewMode === '3d2' }");
         assert.equal(energyInside.getAttribute('t-if'), "state.viewMode === '3d2'");
         assert(children.indexOf(energyInside) < children.indexOf(status));
-        assert.equal(energyBelow.getAttribute('t-call'), 'smartsolar.DashboardEnergySummary');
-        assert.equal(energyBelow.getAttribute('t-if'), "state.viewMode === '3d'");
+        assert.equal(energyBefore.getAttribute('t-call'), 'smartsolar.DashboardEnergySummary');
+        assert.equal(energyBefore.getAttribute('t-if'), "state.viewMode === '3d'");
         const tempDetails = xml.querySelector('.ss_status_temp_collapse');
         assert.equal(tempDetails.getAttribute('t-if'), "state.viewMode === '3d2'");
         assert(!tempDetails.hasAttribute('open'));

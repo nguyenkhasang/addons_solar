@@ -136,6 +136,14 @@
 .ss_overview_wrap.ss_bms_panel.ss_bms_compact {
     .ss_ov_bms_card { display: block; }
     .ss_ov_bms_card + .ss_ov_bms_card { margin-top: 12px; padding-top: 12px; }
+    .ss_bms_cells_section { margin-top: 10px; padding-top: 4px; border-top: 1px solid var(--ov-line); }
+    .ss_bms_cells_toggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 0; border: 0; background: transparent; color: var(--ov-title); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+    .ss_bms_cells_toggle:hover { color: var(--ov-value); }
+    .ss_bms_cells_toggle:focus-visible { outline: 2px solid var(--ss-accent, #FFB800); outline-offset: 2px; border-radius: 4px; }
+    .ss_bms_cells_toggle i { font-size: 10px; transition: transform .15s ease; }
+    .ss_bms_cells_toggle[aria-expanded="true"] i { transform: rotate(90deg); }
+    .ss_bms_cells_section .ss_ov_bms_cells { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; margin-top: 4px; }
+    .ss_bms_cells_section .ss_ov_bms_cells > div { padding: 5px 4px; }
     .ss_bms_compact_head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 10px; }
     .ss_bms_compact_head .ss_ov_bms_header { flex: 0 1 auto; align-items: center; gap: 8px; margin: 0; padding-top: 0; border-top: none; }
     .ss_ov_bms_header strong { flex: 0 1 auto; font-size: 13px; }
@@ -170,5 +178,7 @@
     .ss_overview_wrap.ss_bms_panel.ss_bms_compact {
         .ss_bms_compact_metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .ss_bms_compact_panels { grid-template-columns: minmax(0, 1fr); }
+        .ss_bms_cells_section .ss_ov_bms_cells { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+        .ss_bms_cells_toggle { min-height: 44px; }
     }
 }

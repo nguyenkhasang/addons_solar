@@ -41,6 +41,7 @@ export class SystemOverview extends Component {
             charger_seen: false,
             home_w: 0,
             acout_w: 0,
+            openCells: {},
         });
         this._setupSceneAnimation();
         let bmsClock;
@@ -189,6 +190,9 @@ export class SystemOverview extends Component {
     }
     get compactBms() {
         return this.props.showDiagram === false && this.props.viewMode === "3d2";
+    }
+    toggleBmsCells(id) {
+        this.state.openCells = { ...this.state.openCells, [id]: this.state.openCells[id] === false };
     }
     fmtBms(value, digits = 3) {
         return value == null || !Number.isFinite(Number(value)) ? "—" : Number(value).toFixed(digits);

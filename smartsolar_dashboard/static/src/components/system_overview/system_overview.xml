@@ -66,12 +66,14 @@
                                         <span>Cell cao nhất<strong><t t-esc="fmtBms(b.cell_max_voltage)"/> V</strong><small t-if="b.cell_max_index">Cell <t t-esc="cellLabel(b.cell_max_index - 1)"/></small></span>
                                         <span>Chênh lệch<strong><t t-esc="fmtBms(b.cell_delta_mv, 1)"/> mV</strong></span>
                                     </div>
-                                    <details class="ss_ov_bms_cell_details">
-                                        <summary>Điện áp từng cell (<t t-esc="(b.cells || []).length"/>)</summary>
-                                        <div class="ss_ov_bms_cells"><t t-foreach="b.cells || []" t-as="cell" t-key="cell_index"><div t-att-class="{ minimum: cell_index + 1 === b.cell_min_index, maximum: cell_index + 1 === b.cell_max_index }"><span>Cell <t t-esc="cellLabel(cell_index)"/></span><strong><t t-esc="fmtBms(cell)"/> V</strong></div></t></div>
-                                    </details>
                                 </div>
                                 <div class="ss_ov_bms_temperatures"><span>Pin T1 <strong><t t-esc="fmtBms(b.battery_temperature_1, 1)"/> °C</strong></span><span>Pin T2 <strong><t t-esc="fmtBms(b.battery_temperature_2, 1)"/> °C</strong></span><span>MOS <strong><t t-esc="fmtBms(b.mos_temperature, 1)"/> °C</strong></span></div>
+                            </div>
+                            <div class="ss_bms_cells_section">
+                                <button type="button" class="ss_bms_cells_toggle" t-att-aria-expanded="state.openCells[b.id] !== false ? 'true' : 'false'" t-on-click="() => this.toggleBmsCells(b.id)">
+                                    <i class="fa fa-chevron-right" aria-hidden="true"/> Điện áp từng cell (<t t-esc="(b.cells || []).length"/>)
+                                </button>
+                                <div t-if="state.openCells[b.id] !== false" class="ss_ov_bms_cells"><t t-foreach="b.cells || []" t-as="cell" t-key="cell_index"><div t-att-class="{ minimum: cell_index + 1 === b.cell_min_index, maximum: cell_index + 1 === b.cell_max_index }"><span>Cell <t t-esc="cellLabel(cell_index)"/></span><strong><t t-esc="fmtBms(cell)"/> V</strong></div></t></div>
                             </div>
                         </t>
                         <t t-else="">
